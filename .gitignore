@@ -1,0 +1,27 @@
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Node
+node_modules/
+dist/
+
+# Env / secrets
+.env
+*.local.env
+
+# Terraform (later)
+.terraform/
+*.tfstate*

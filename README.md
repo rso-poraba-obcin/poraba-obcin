@@ -11,3 +11,77 @@ Projekt pri predmetu Računalniške storitve v oblaku (UL FRI, 2026/27).
 - **processing**: čiščenje podatkov in prepoznavanje dobaviteljev
 - **analytics-api**: agregati in kazalniki za prikaz
 - **UI**: spletna aplikacija z zemljevidom (React)
+- **tzijz-ingest** in **processing** že delujeta (skelet); ostale storitve so v načrtu.
+
+## Struktura repozitorija
+
+```
+libs/common/          poraba_common: skupna knjižnica (konfiguracija, logi, metrike, health,
+                      dogodki, NATS, odpornost, baza, blob), vgrajena v osnovno sliko
+docker/python/        en Dockerfile za vse Python storitve: cilj `base` (osnovna slika) in `service`
+services/<storitev>/  src/ (clean architecture), migrations/ (Alembic), tests/
+deploy/compose/       konfiguracija lokalne infrastrukture (Postgres, Prometheus, Grafana, Alloy)
+fixtures/ujp/         sintetične XLSX datoteke za mock UJP
+docs/                 dokumentacija; docs/configuration.md je generiran
+```
+
+## Lokalni zagon
+
+Potrebuješ Docker Desktop (Compose v2).
+
+```sh
+docker compose up --build -d      # celotno testno okolje
+docker compose watch              # (neobvezno) sprotno sinhroniziranje kode in restart
+```
+
+| Storitev | URL |
+|---|---|
+| tzijz-ingest (OpenAPI) | http://localhost:8001/docs |
+| processing (OpenAPI) | http://localhost:8002/docs |
+| Grafana (Prometheus + Loki) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+| NATS monitoring | http://localhost:8222 |
+
+Preizkus celotne verige (zajem → dogodek → obdelava):
+
+```sh
+curl -X POST localhost:8001/api/v1/fetches -H 'content-type: application/json' \
+     -d '{"obcina":"061","period":"2024-01"}'
+curl localhost:8002/api/v1/months
+curl localhost:8002/api/v1/streams/obcina:061:2024-01/events
+curl -X POST localhost:8002/api/v1/admin/projections/month-status/rebuild   # replay
+```
+
+## Razvoj
+
+Python odvisnosti upravlja [uv](https://docs.astral.sh/uv/) (workspace v korenskem `pyproject.toml`).
+
+```sh
+uv sync                    # lokalno okolje za IDE
+uv run pytest              # testi
+uv run ruff check . && uv run ruff format .
+pre-commit install         # ruff + osnovna preverjanja pred vsakim commitom
+```
+
+Brez lokalnega Pythona lahko teste poženeš v sliki storitve:
+
+```sh
+docker run --rm --entrypoint sh poraba/processing:local -c \
+  "uv pip install -q pytest pytest-asyncio && cd /src && pytest -q libs/common/tests services/processing/tests"
+```
+
+Konfiguracijski parametri vseh storitev so v [docs/configuration.md](docs/configuration.md)
+(generira `poraba-config-docs`).
+
+### Veje
+
+- `main`: stabilna različica, iz nje se izvaja produkcijska namestitev
+- `dev`: integracijska veja; funkcionalnosti se razvijajo v `feature/*` in združujejo v `dev`
+
+## Viri podatkov
+
+- UJP, Transakcije in izplačila (TZIJZ): https://www.ujp.gov.si
+- SURS, Statistični urad RS (prebivalstvo): https://www.stat.si
+- DVK, Državna volilna komisija (lokalne volitve): https://www.dvk-rs.si
+- GURS, meje občin: https://www.e-prostor.gov.si
+- Sorodno orodje: **Erar**, Komisija za preprečevanje korupcije, https://erar.si

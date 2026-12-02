@@ -1,0 +1,36 @@
+# uv workspace root (virtual: not a package itself).
+# Add new Python services to `members` when they get a pyproject.toml.
+[tool.uv.workspace]
+members = [
+    "libs/common",
+    "services/tzijz-ingest",
+    "services/processing",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.9",
+    "openpyxl>=3.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Slovenian characters in strings/comments
+
+[tool.ruff.lint.per-file-ignores]
+"deploy/compose/grafana/generate_dashboards.py" = ["E501"]  # PromQL/LogQL kept unbroken
+
+[tool.ruff.lint.isort]
+known-first-party = ["poraba_common", "tzijz_ingest", "processing"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["libs/common/tests", "services/tzijz-ingest/tests", "services/processing/tests"]
+addopts = "--import-mode=importlib"

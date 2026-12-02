@@ -1,0 +1,187 @@
+# Local test environment:  docker compose up --build
+#
+# Service URLs (host):
+#   tzijz-ingest   http://localhost:8001/docs
+#   processing     http://localhost:8002/docs
+#   grafana        http://localhost:3000        (Prometheus + Loki datasources)
+#   prometheus     http://localhost:9090
+#   nats monitor   http://localhost:8222
+#   mock UJP       http://localhost:8081/061/2024-01.xlsx
+#
+# Live reload of Python source:  docker compose watch
+
+name: poraba-obcin
+
+x-python-service: &python-service
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  depends_on:
+    postgres: { condition: service_healthy }
+    nats: { condition: service_healthy }
+    azurite: { condition: service_healthy }
+
+x-common-env: &common-env
+  ENVIRONMENT: local
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  RUN_MIGRATIONS: "true"
+  NATS_URL: nats://nats:4222
+  # Azurite's documented, public development key (not a secret).
+  BLOB_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+
+services:
+  # ---------------------------------------------------------------- base image
+  # Target `base` of docker/python/Dockerfile. Every Python service below builds
+  # FROM it in the same Dockerfile, so it is built once and cached. This entry only
+  # tags it standalone:  docker compose --profile base build python-base
+  python-base:
+    image: poraba/python-base:local
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+      target: base
+    profiles: ["base"]
+
+  # ---------------------------------------------------------------- microservices
+  tzijz-ingest:
+    <<: *python-service
+    image: poraba/tzijz-ingest:local
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+      target: service
+      args: { SVC: tzijz-ingest, PKG: tzijz_ingest }
+    ports: ["8001:8000"]
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://tzijz_ingest_svc:${SERVICE_DB_PASSWORD:-local-dev-only}@postgres:5432/tzijz_ingest
+      # UJP_* are deliberately not set here: the defaults use mock-ujp, and .env switches
+      # to the real UJP (see .env.example).
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      azurite: { condition: service_healthy }
+      mock-ujp: { condition: service_started }
+    develop:
+      watch:
+        - { action: sync+restart, path: ./services/tzijz-ingest/src, target: /src/services/tzijz-ingest/src }
+        - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
+        - { action: rebuild, path: ./services/tzijz-ingest/pyproject.toml }
+
+  processing:
+    <<: *python-service
+    image: poraba/processing:local
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+      target: service
+      args: { SVC: processing, PKG: processing }
+    ports: ["8002:8000"]
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://processing_svc:${SERVICE_DB_PASSWORD:-local-dev-only}@postgres:5432/processing
+    develop:
+      watch:
+        - { action: sync+restart, path: ./services/processing/src, target: /src/services/processing/src }
+        - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
+        - { action: rebuild, path: ./services/processing/pyproject.toml }
+
+  # ---------------------------------------------------------------- infrastructure
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+      SERVICE_DATABASES: tzijz_ingest processing reference_ingest analytics
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:-local-dev-only}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/compose/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats:
+    image: nats:2.12-alpine
+    restart: unless-stopped
+    command: ["--jetstream", "--store_dir=/data", "--http_port=8222"]
+    ports: ["4222:4222", "8222:8222"]
+    volumes: [natsdata:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://localhost:8222/healthz?js-enabled-only=true' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  nats-box:
+    image: natsio/nats-box:0.18.1
+    profiles: ["tools"]
+    environment: { NATS_URL: nats://nats:4222 }
+    command: ["sleep", "infinity"]
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    restart: unless-stopped
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--location", "/data", "--loose", "--skipApiVersionCheck"]
+    ports: ["10000:10000"]
+    volumes: [azuritedata:/data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Stand-in for UJP TZIJZ: serves fixtures/ujp/{obcina}/{period}.xlsx
+  mock-ujp:
+    image: nginx:1.29-alpine
+    restart: unless-stopped
+    ports: ["8081:80"]
+    volumes:
+      - ./fixtures/ujp:/usr/share/nginx/html:ro
+
+  # ---------------------------------------------------------------- observability
+  prometheus:
+    image: prom/prometheus:v3.7.0
+    restart: unless-stopped
+    ports: ["9090:9090"]
+    volumes:
+      - ./deploy/compose/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  loki:
+    image: grafana/loki:3.5.7
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports: ["3100:3100"]
+
+  alloy:
+    image: grafana/alloy:v1.11.0
+    restart: unless-stopped
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "/etc/alloy/config.alloy"]
+    ports: ["12345:12345"]
+    volumes:
+      - ./deploy/compose/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    volumes:
+      - ./deploy/compose/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/compose/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [prometheus, loki]
+
+volumes:
+  pgdata:
+  natsdata:
+  azuritedata:
