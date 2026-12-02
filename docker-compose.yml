@@ -3,6 +3,7 @@
 # Service URLs (host):
 #   tzijz-ingest   http://localhost:8001/docs
 #   processing     http://localhost:8002/docs
+#   analytics-api  http://localhost:8003/docs
 #   grafana        http://localhost:3000        (Prometheus + Loki datasources)
 #   prometheus     http://localhost:9090
 #   nats monitor   http://localhost:8222
@@ -86,6 +87,27 @@ services:
         - { action: sync+restart, path: ./services/processing/src, target: /src/services/processing/src }
         - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
         - { action: rebuild, path: ./services/processing/pyproject.toml }
+
+  analytics-api:
+    <<: *python-service
+    image: poraba/analytics-api:local
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+      target: service
+      args: { SVC: analytics-api, PKG: analytics_api }
+    ports: ["8003:8000"]
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://analytics_svc:${SERVICE_DB_PASSWORD:-local-dev-only}@postgres:5432/analytics
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    develop:
+      watch:
+        - { action: sync+restart, path: ./services/analytics-api/src, target: /src/services/analytics-api/src }
+        - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
+        - { action: rebuild, path: ./services/analytics-api/pyproject.toml }
 
   # ---------------------------------------------------------------- infrastructure
   postgres:

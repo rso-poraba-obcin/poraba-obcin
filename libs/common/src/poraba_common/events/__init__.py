@@ -6,7 +6,23 @@ changes get a new version and a new class; consumers must tolerate unknown field
 """
 
 from poraba_common.events.envelope import Envelope, EventPayload, new_envelope
-from poraba_common.events.processing import SourceFileReceived
+from poraba_common.events.processing import (
+    Category,
+    CategoryTotal,
+    RecipientTotal,
+    SourceFileReceived,
+    TransactionsMonthReplaced,
+)
 from poraba_common.events.tzijz import MonthFetched
 
-__all__ = ["Envelope", "EventPayload", "MonthFetched", "SourceFileReceived", "new_envelope"]
+__all__ = [
+    "Category",
+    "CategoryTotal",
+    "Envelope",
+    "EventPayload",
+    "MonthFetched",
+    "RecipientTotal",
+    "SourceFileReceived",
+    "TransactionsMonthReplaced",
+    "new_envelope",
+]

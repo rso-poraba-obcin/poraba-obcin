@@ -47,4 +47,22 @@ Precedence: environment variables > `.env` > YAML file at `CONFIG_FILE` > defaul
 | `LOG_JSON` | `True` |  | Emit JSON logs (true in containers, false for local console). |
 | `READINESS_TIMEOUT_SECONDS` | `2.0` |  | Timeout for each dependency check in /health/ready. |
 | `CONSUMER_DURABLE_NAME` | `processing` |  | JetStream durable consumer name for tzijz.month.fetched. |
+| `REPROCESS_CONCURRENCY` | `4` |  | Municipality-months processed in parallel by an admin reprocess job. |
+
+## analytics_api
+
+| Env variable | Default | Dynamic | Description |
+|---|---|---|---|
+| `NATS_URL` | `nats://nats:4222` |  | NATS server URL. |
+| `NATS_CONNECT_TIMEOUT_SECONDS` | `5.0` |  | Timeout for connecting to NATS. |
+| `DATABASE_URL` | *(required)* |  | SQLAlchemy async URL of this service's own database (postgresql+asyncpg://...). |
+| `DATABASE_POOL_SIZE` | `5` |  | Connection pool size. |
+| `SERVICE_NAME` | `analytics-api` |  | Logical service name. |
+| `ENVIRONMENT` | `local` |  | Deployment environment. |
+| `HTTP_HOST` | `0.0.0.0` |  | Interface the HTTP server binds to. |
+| `HTTP_PORT` | `8000` |  | Port of the HTTP server (REST, /health, /metrics). |
+| `LOG_LEVEL` | `INFO` | yes | Minimum log level. |
+| `LOG_JSON` | `True` |  | Emit JSON logs (true in containers, false for local console). |
+| `READINESS_TIMEOUT_SECONDS` | `2.0` |  | Timeout for each dependency check in /health/ready. |
+| `CONSUMER_DURABLE_NAME` | `analytics` |  | JetStream durable consumer name for transactions.month.replaced. |
 

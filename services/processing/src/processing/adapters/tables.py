@@ -1,10 +1,22 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,3 +61,27 @@ class MonthStatusRow(Base):
     blob_path: Mapped[str] = mapped_column(Text)
     row_count: Mapped[int] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PaymentRow(Base):
+    """Read model: every payment of the latest file per municipality-month.
+
+    Replaced block-wise (DELETE + COPY of one municipality-month) whenever a month is
+    (re)processed; rebuildable from the archived raw files.
+    """
+
+    __tablename__ = "payments"
+    __table_args__ = (Index("ix_payments_obcina_period_category", "obcina", "period", "category"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    obcina: Mapped[str] = mapped_column(String(3))
+    period: Mapped[str] = mapped_column(String(7))
+    line_no: Mapped[int] = mapped_column(Integer)
+    paid_on: Mapped[date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    account: Mapped[str] = mapped_column(Text)
+    recipient: Mapped[str] = mapped_column(Text)
+    address: Mapped[str] = mapped_column(Text)
+    purpose: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(16))

@@ -5,6 +5,7 @@ members = [
     "libs/common",
     "services/tzijz-ingest",
     "services/processing",
+    "services/analytics-api",
 ]
 
 [dependency-groups]
@@ -27,10 +28,15 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # Slovenian characters in strings/comme
 "deploy/compose/grafana/generate_dashboards.py" = ["E501"]  # PromQL/LogQL kept unbroken
 
 [tool.ruff.lint.isort]
-known-first-party = ["poraba_common", "tzijz_ingest", "processing"]
+known-first-party = ["poraba_common", "tzijz_ingest", "processing", "analytics_api"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["libs/common/tests", "services/tzijz-ingest/tests", "services/processing/tests"]
+testpaths = [
+    "libs/common/tests",
+    "services/tzijz-ingest/tests",
+    "services/processing/tests",
+    "services/analytics-api/tests",
+]
 addopts = "--import-mode=importlib"

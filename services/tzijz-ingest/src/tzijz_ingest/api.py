@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from poraba_common.api import API_PREFIX, AppError, problem_responses
+from poraba_common.reference import Municipalities
 from poraba_common.resilience import CircuitOpenError
 from tzijz_ingest.application import (
     Backfill,
@@ -16,7 +17,6 @@ from tzijz_ingest.application import (
     FetchMonth,
 )
 from tzijz_ingest.domain import Fetch, FetchStatus, MonthKey
-from tzijz_ingest.municipalities import Municipalities
 from tzijz_ingest.ports import FetchRepository
 
 router = APIRouter(prefix=f"{API_PREFIX}/fetches", tags=["fetches"])

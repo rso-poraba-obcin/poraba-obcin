@@ -13,10 +13,18 @@ from poraba_common.events import MonthFetched
 from poraba_common.messaging import EventBus
 from processing import __version__, api
 from processing.adapters.eventstore import SqlEventStore
-from processing.application import HandleMonthFetched
+from processing.adapters.payments import SqlPayments, replace_block
+from processing.application import HandleMonthFetched, ProcessMonth, Reprocess
 from processing.config import Settings
 
 settings = Settings()
+
+
+def _replace_payments(obcina, period, items):
+    async def step(session) -> None:
+        await replace_block(session, obcina, period, items)
+
+    return step
 
 
 @asynccontextmanager
@@ -31,16 +39,18 @@ async def lifespan(app: FastAPI):
     health.register("nats", bus.check)
     health.register("blob", blob.check)
 
+    process = ProcessMonth(blob, store, bus, _replace_payments, settings.service_name)
+    handler = HandleMonthFetched(process, store, bus)
+    reprocess = Reprocess(process, store, concurrency=settings.reprocess_concurrency)
     app.state.event_store = store
-    handler = HandleMonthFetched(blob, store, settings.service_name)
+    app.state.payments = SqlPayments(db)
+    app.state.reprocess = reprocess
 
-    async def on_month_fetched(envelope):
-        await handler(envelope)
-
-    bus.subscribe(MonthFetched, on_month_fetched, durable=settings.consumer_durable_name)
+    bus.subscribe(MonthFetched, handler, durable=settings.consumer_durable_name)
     try:
         yield
     finally:
+        await reprocess.close()
         await bus.close()
         await blob.close()
         await db.close()
@@ -50,8 +60,9 @@ app, health = create_app(
     settings,
     title="processing",
     description=(
-        "Parses raw payment files, keeps the event store (write model) and the read models. "
-        "Read models can be rebuilt at any time by replaying the event store."
+        "Parses raw payment files into categorised payments, keeps the event store (write "
+        "model) and the read models, and publishes `transactions.month.replaced`. Read models "
+        "can be rebuilt at any time by replaying events or reprocessing the archived files."
     ),
     version=__version__,
     lifespan=lifespan,

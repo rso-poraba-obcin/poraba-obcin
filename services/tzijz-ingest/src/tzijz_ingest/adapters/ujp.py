@@ -21,11 +21,11 @@ import time
 import httpx
 
 from poraba_common import context
+from poraba_common.reference import Municipalities
 from poraba_common.resilience import CircuitBreaker, RateLimiter, retry_transient
 from tzijz_ingest.config import Settings
 from tzijz_ingest.domain import MonthKey, RawFile
 from tzijz_ingest.metrics import DOWNLOADED_BYTES, UJP_LATENCY
-from tzijz_ingest.municipalities import Municipalities
 from tzijz_ingest.ports import SourceNotFound
 
 _ZIP_MAGIC = b"PK\x03\x04"

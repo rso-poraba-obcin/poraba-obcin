@@ -1,0 +1,137 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+
+from analytics_api import api
+from analytics_api.application import ApplyMonthReplaced
+from analytics_api.domain import (
+    MonthTotals,
+    MunicipalityTotals,
+    RecipientSpending,
+    Totals,
+    YearCoverage,
+)
+from poraba_common.api import create_app
+from poraba_common.config import ServiceSettings
+from poraba_common.events import (
+    Category,
+    CategoryTotal,
+    RecipientTotal,
+    TransactionsMonthReplaced,
+    new_envelope,
+)
+from poraba_common.reference import default as municipalities
+
+
+def _event(period="2016-01", occurred_at=None, spending="100.00"):
+    payload = TransactionsMonthReplaced(
+        obcina="161",
+        period=period,
+        source_sha256="sha",
+        payment_count=3,
+        gross_amount=Decimal("150.00"),
+        totals={
+            Category.SPENDING: CategoryTotal(count=2, amount=Decimal(spending)),
+            Category.SALARY: CategoryTotal(count=1, amount=Decimal("50.00")),
+            Category.TAX: CategoryTotal(count=0, amount=Decimal("0.00")),
+            Category.OWN: CategoryTotal(count=0, amount=Decimal("0.00")),
+        },
+        recipients=[
+            RecipientTotal(name="A D.O.O.", address="X", count=2, amount=Decimal(spending))
+        ],
+    )
+    env = new_envelope(payload, producer="processing", stream_id=f"obcina:161:{period}")
+    return env.model_copy(update={"occurred_at": occurred_at}) if occurred_at else env
+
+
+class FakeWriter:
+    """Mimics SqlAnalytics.apply_month: newest event per month wins."""
+
+    def __init__(self):
+        self.months = {}
+
+    async def apply_month(self, envelope):
+        key = (envelope.payload.obcina, envelope.payload.period)
+        current = self.months.get(key)
+        if current is not None and current.occurred_at > envelope.occurred_at:
+            return False
+        self.months[key] = envelope
+        return True
+
+
+async def test_handler_applies_and_ignores_stale_events():
+    writer = FakeWriter()
+    handler = ApplyMonthReplaced(writer)
+    now = datetime.now(UTC)
+    newer = _event(occurred_at=now, spending="120.00")
+    older = _event(occurred_at=now - timedelta(minutes=5), spending="90.00")
+    assert await handler(newer) is True
+    assert await handler(older) is False  # arrived late: ignored
+    assert await handler(newer) is True  # redelivery: same state again
+    assert writer.months[("161", "2016-01")].payload.totals[Category.SPENDING].amount == Decimal(
+        "120.00"
+    )
+
+
+def test_event_roundtrip_keeps_exact_amounts():
+    e = _event()
+    back = type(e).model_validate_json(e.model_dump_json())
+    assert back.payload.totals[Category.SPENDING].amount == Decimal("100.00")
+
+
+# --------------------------------------------------------------------------- API
+
+
+def _t(spending: str, months: int = 1) -> Totals:
+    return Totals(
+        months, 10, Decimal("200"), Decimal(spending), Decimal("50"), Decimal("30"), Decimal("20")
+    )
+
+
+class FakeRepo:
+    async def years(self):
+        return [YearCoverage(2016, 2, _t("100"))]
+
+    async def municipalities(self, year):
+        return [MunicipalityTotals("161", _t("100", 12)), MunicipalityTotals("061", _t("900", 12))]
+
+    async def months(self, obcina, year):
+        if obcina != "161":
+            return []
+        return [MonthTotals("2016-01", _t("60")), MonthTotals("2016-02", _t("40"))]
+
+    async def recipients(self, obcina, year, limit):
+        return [RecipientSpending("A D.O.O.", "X", 3, Decimal("75"), 2)][:limit]
+
+
+def _client():
+    settings = ServiceSettings(service_name="test", environment="test", log_json=False)
+    app, _ = create_app(settings, title="t", description="d")
+    app.include_router(api.router)
+    app.state.analytics = FakeRepo()
+    app.state.municipalities = municipalities()
+    return TestClient(app)
+
+
+def test_map_lists_all_212_municipalities():
+    with _client() as c:
+        r = c.get("/api/v1/municipalities")
+    assert r.status_code == 200
+    data = {m["sifra"]: m for m in r.json()}
+    assert len(data) == 212
+    assert data["161"]["totals"]["spending"] == 100.0
+    assert data["161"]["totals"]["spending_share"] == 0.5
+    assert data["001"]["totals"] is None  # no data -> null, still on the map
+
+
+def test_profile_sums_months_and_recipient_shares():
+    with _client() as c:
+        p = c.get("/api/v1/municipalities/161", params={"year": 2016}).json()
+        rec = c.get("/api/v1/municipalities/161/recipients").json()
+        missing = c.get("/api/v1/municipalities/001")
+        unknown = c.get("/api/v1/municipalities/999")
+    assert p["naziv"] and p["totals"]["spending"] == 100.0 and p["totals"]["months"] == 2
+    assert [m["period"] for m in p["months"]] == ["2016-01", "2016-02"]
+    assert rec[0]["share"] == 0.75
+    assert missing.status_code == 404 and unknown.status_code == 404

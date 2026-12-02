@@ -1,0 +1,204 @@
+"""REST endpoints for the UI (map, municipality profile)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query, Request
+from pydantic import BaseModel, Field
+
+from analytics_api.adapters.repository import SqlAnalytics
+from analytics_api.domain import Totals
+from poraba_common.api import API_PREFIX, AppError, problem_responses
+from poraba_common.reference import Municipalities
+
+router = APIRouter(prefix=API_PREFIX, tags=["spending"])
+
+YearQuery = Annotated[
+    int | None, Query(ge=2000, le=2100, description="Calendar year; default = latest with data")
+]
+CodePath = Annotated[str, Path(pattern=r"^\d{3}$", description="SURS code", examples=["061"])]
+
+
+def _repo(request: Request) -> SqlAnalytics:
+    return request.app.state.analytics
+
+
+def _municipalities(request: Request) -> Municipalities:
+    return request.app.state.municipalities
+
+
+Repo = Annotated[SqlAnalytics, Depends(_repo)]
+Registry = Annotated[Municipalities, Depends(_municipalities)]
+
+
+def _eur(v: Decimal | None) -> float:
+    return round(float(v or 0), 2)
+
+
+class TotalsOut(BaseModel):
+    months: int = Field(description="Months with data")
+    payments: int = Field(description="Number of payments (all categories)")
+    gross: float = Field(description="EUR, all payments")
+    spending: float = Field(description="EUR, net: without salaries, taxes and own transfers")
+    salary: float
+    tax: float
+    own: float = Field(description="EUR, transfers to own accounts and deposits")
+    spending_share: float = Field(description="spending / gross, 0..1")
+
+    @classmethod
+    def of(cls, t: Totals) -> TotalsOut:
+        return cls(
+            months=t.months,
+            payments=t.payments or 0,
+            gross=_eur(t.gross),
+            spending=_eur(t.spending),
+            salary=_eur(t.salary),
+            tax=_eur(t.tax),
+            own=_eur(t.own),
+            spending_share=round(float(t.spending / t.gross), 4) if t.gross else 0.0,
+        )
+
+
+class YearOut(BaseModel):
+    year: int
+    municipalities: int = Field(description="Municipalities with at least one month of data")
+    totals: TotalsOut = Field(description="All municipalities together")
+
+
+class MunicipalityOut(BaseModel):
+    sifra: str = Field(examples=["061"])
+    naziv: str = Field(examples=["Ljubljana"])
+    totals: TotalsOut | None = Field(description="None if there is no data for the year")
+
+
+class MonthOut(BaseModel):
+    period: str = Field(examples=["2016-01"])
+    totals: TotalsOut
+
+
+class ProfileOut(BaseModel):
+    sifra: str
+    naziv: str
+    year: int
+    totals: TotalsOut
+    months: list[MonthOut]
+
+
+class RecipientOut(BaseModel):
+    name: str
+    address: str
+    payments: int
+    amount: float = Field(description="EUR spent with this recipient in the year")
+    months: int = Field(description="Months in which the recipient was paid")
+    share: float = Field(description="Share of the municipality's spending, 0..1")
+
+
+async def _year(repo: SqlAnalytics, year: int | None) -> int:
+    if year is not None:
+        return year
+    years = await repo.years()
+    if not years:
+        raise AppError(404, "No Data", "no spending data has been processed yet")
+    return years[-1].year
+
+
+def _naziv(registry: Municipalities, sifra: str) -> str:
+    m = registry.get(sifra)
+    if m is None:
+        raise AppError(404, "Not Found", f"no municipality with SURS code {sifra}")
+    return m.naziv
+
+
+@router.get("/years", response_model=list[YearOut], summary="Years with data and national totals")
+async def years(repo: Repo) -> list[YearOut]:
+    return [
+        YearOut(year=y.year, municipalities=y.municipalities, totals=TotalsOut.of(y.totals))
+        for y in await repo.years()
+    ]
+
+
+@router.get(
+    "/municipalities",
+    response_model=list[MunicipalityOut],
+    summary="All 212 municipalities with their totals for a year (map data)",
+    responses=problem_responses(404),
+)
+async def municipalities(
+    repo: Repo, registry: Registry, year: YearQuery = None
+) -> list[MunicipalityOut]:
+    y = await _year(repo, year)
+    data = {m.obcina: m.totals for m in await repo.municipalities(y)}
+    return [
+        MunicipalityOut(
+            sifra=m.sifra,
+            naziv=m.naziv,
+            totals=TotalsOut.of(data[m.sifra]) if m.sifra in data else None,
+        )
+        for m in registry.all()
+    ]
+
+
+@router.get(
+    "/municipalities/{sifra}",
+    response_model=ProfileOut,
+    summary="One municipality: year totals and month by month",
+    responses=problem_responses(404),
+)
+async def profile(
+    sifra: CodePath, repo: Repo, registry: Registry, year: YearQuery = None
+) -> ProfileOut:
+    naziv = _naziv(registry, sifra)
+    y = await _year(repo, year)
+    months = await repo.months(sifra, y)
+    if not months:
+        raise AppError(404, "No Data", f"no data for {naziv} in {y}")
+    total = Totals(
+        months=len(months),
+        payments=sum(m.totals.payments for m in months),
+        gross=sum((m.totals.gross for m in months), Decimal(0)),
+        spending=sum((m.totals.spending for m in months), Decimal(0)),
+        salary=sum((m.totals.salary for m in months), Decimal(0)),
+        tax=sum((m.totals.tax for m in months), Decimal(0)),
+        own=sum((m.totals.own for m in months), Decimal(0)),
+    )
+    return ProfileOut(
+        sifra=sifra,
+        naziv=naziv,
+        year=y,
+        totals=TotalsOut.of(total),
+        months=[MonthOut(period=m.period, totals=TotalsOut.of(m.totals)) for m in months],
+    )
+
+
+@router.get(
+    "/municipalities/{sifra}/recipients",
+    response_model=list[RecipientOut],
+    summary="Largest recipients of a municipality's spending in a year",
+    description="Spending only (salaries, taxes and own transfers excluded). Recipients are "
+    "grouped by name as UJP writes it; private individuals appear as 'FIZIČNA OSEBA'.",
+    responses=problem_responses(404),
+)
+async def recipients(
+    sifra: CodePath,
+    repo: Repo,
+    registry: Registry,
+    year: YearQuery = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 20,
+) -> list[RecipientOut]:
+    _naziv(registry, sifra)
+    y = await _year(repo, year)
+    months = await repo.months(sifra, y)
+    spending = sum((m.totals.spending for m in months), Decimal(0))
+    return [
+        RecipientOut(
+            name=r.name,
+            address=r.address,
+            payments=r.payments,
+            amount=_eur(r.amount),
+            months=r.months,
+            share=round(float(r.amount / spending), 4) if spending else 0.0,
+        )
+        for r in await repo.recipients(sifra, y, limit)
+    ]

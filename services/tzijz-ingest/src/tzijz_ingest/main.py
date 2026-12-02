@@ -10,13 +10,13 @@ from poraba_common.api import create_app
 from poraba_common.blob import BlobStore
 from poraba_common.db import Database
 from poraba_common.messaging import EventBus
+from poraba_common.reference import default as load_municipalities
 from tzijz_ingest import __version__, api
 from tzijz_ingest.adapters.messaging import NatsEventPublisher
 from tzijz_ingest.adapters.repository import SqlFetchRepository
 from tzijz_ingest.adapters.ujp import UjpSource
 from tzijz_ingest.application import Backfill, FetchMonth
 from tzijz_ingest.config import Settings
-from tzijz_ingest.municipalities import default as load_municipalities
 
 settings = Settings()
 

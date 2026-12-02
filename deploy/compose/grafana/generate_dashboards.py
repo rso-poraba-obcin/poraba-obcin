@@ -457,7 +457,7 @@ def services() -> dict:
         "Health, HTTP, events and logs of the Poraba občin microservices.",
         b,
         variables=[
-            custom_var("service", "Service", ["tzijz-ingest", "processing"]),
+            custom_var("service", "Service", ["tzijz-ingest", "processing", "analytics-api"]),
             custom_var("level", "Log level", ["info", "warning", "error"]),
         ],
     )
@@ -597,6 +597,57 @@ def ingest() -> dict:
             ],
             desc="Published minus consumed tzijz.month.fetched since the services started "
             "(approximate: resets when a service restarts).",
+        ),
+        8,
+        7,
+    )
+
+    b.row("Processing and analytics")
+    b.add(
+        ts(
+            "Payments parsed / s by category",
+            [
+                prom(
+                    "sum by (category) (rate(processing_payments_total[$__rate_interval]))",
+                    "{{category}}",
+                )
+            ],
+            unit="ops",
+            stack=True,
+            desc="spending = net; salary, tax and own are filtered out of the net figures.",
+        ),
+        8,
+        7,
+    )
+    b.add(
+        ts(
+            "EUR parsed by category (range)",
+            [
+                prom(
+                    "sum by (category) (increase(processing_payments_eur_total[$__range]))",
+                    "{{category}}",
+                )
+            ],
+            unit="currencyEUR",
+            draw="bars",
+        ),
+        8,
+        7,
+    )
+    b.add(
+        ts(
+            "Month processing p95 / analytics lag",
+            [
+                prom(
+                    "histogram_quantile(0.95, sum by (le) (rate(processing_month_duration_seconds_bucket[$__rate_interval])))",
+                    "processing p95 (s)",
+                ),
+                prom(
+                    'sum(events_published_total{event_type="transactions.month.replaced"}) - '
+                    'sum(events_consumed_total{event_type="transactions.month.replaced"})',
+                    "analytics lag (events)",
+                ),
+            ],
         ),
         8,
         7,

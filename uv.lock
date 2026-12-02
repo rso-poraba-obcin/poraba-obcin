@@ -4,6 +4,7 @@ requires-python = ">=3.13"
 
 [manifest]
 members = [
+    "analytics-api",
     "poraba-common",
     "processing",
     "tzijz-ingest",
@@ -174,6 +175,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/93/1c/00909e0fbebad2121
 wheels = [
     { url = "https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl", hash = "sha256:9970712cfb81ea26c8658d378aaa5b8f6ff9146e5bb111d70497c164016cf598", size = 270355, upload-time = "2026-10-22T03:24:37.667Z" },
 ]
+
+[[package]]
+name = "analytics-api"
+version = "0.1.0"
+source = { editable = "services/analytics-api" }
+dependencies = [
+    { name = "poraba-common" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "poraba-common", editable = "libs/common" }]
 
 [[package]]
 name = "annotated-doc"

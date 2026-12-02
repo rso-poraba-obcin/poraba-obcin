@@ -12,3 +12,6 @@ class Settings(ServiceSettings, DatabaseSettings, NatsSettings, BlobSettings):
     consumer_durable_name: str = setting(
         "processing", description="JetStream durable consumer name for tzijz.month.fetched."
     )
+    reprocess_concurrency: int = setting(
+        4, description="Municipality-months processed in parallel by an admin reprocess job."
+    )

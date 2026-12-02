@@ -4,12 +4,12 @@ import zipfile
 
 import pytest
 
+from poraba_common.reference import default as municipalities
 from poraba_common.resilience import CircuitOpenError
 from tzijz_ingest.adapters.ujp import UjpSource
 from tzijz_ingest.application import Backfill, BackfillState, FetchMonth, months_between
 from tzijz_ingest.config import Settings
 from tzijz_ingest.domain import Fetch, FetchStatus, MonthKey, RawFile, content_sha256
-from tzijz_ingest.municipalities import default as municipalities
 from tzijz_ingest.ports import SourceNotFound
 
 KEY = MonthKey("061", "2024-01")

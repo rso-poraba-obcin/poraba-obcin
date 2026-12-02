@@ -20,7 +20,7 @@
         "name": "service",
         "label": "Service",
         "type": "custom",
-        "query": "tzijz-ingest,processing",
+        "query": "tzijz-ingest,processing,analytics-api",
         "includeAll": true,
         "allValue": ".*",
         "multi": true,
@@ -46,6 +46,11 @@
           {
             "text": "processing",
             "value": "processing",
+            "selected": false
+          },
+          {
+            "text": "analytics-api",
+            "value": "analytics-api",
             "selected": false
           }
         ]

@@ -12,6 +12,8 @@ scrape_configs:
         labels: { service: tzijz-ingest }
       - targets: ["processing:8000"]
         labels: { service: processing }
+      - targets: ["analytics-api:8000"]
+        labels: { service: analytics-api }
 
   - job_name: prometheus
     static_configs:
