@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -129,17 +129,20 @@ class PaymentPage(BaseModel):
     response_model=PaymentPage,
     summary="Individual payments of a municipality (read model)",
     description="Every payment of the latest UJP file, with its category "
-    "(`spending`, `salary`, `tax`, `own`). Ordered by date.",
+    "(`spending`, `salary`, `tax`, `own`). Ordered by date, or largest first with `sort=amount`.",
 )
 async def list_payments(
     payments: Annotated[SqlPayments, Depends(_payments)],
     obcina: Annotated[str, Query(pattern=r"^\d{3}$", examples=["061"])],
     period: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$", examples=["2016-01"])] = None,
     category: Category | None = None,
+    sort: Literal["date", "amount"] = "date",
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PaymentPage:
-    total, rows = await payments.list(obcina, period, category, limit, offset)
+    total, rows = await payments.list(
+        obcina, period, category, limit, offset, largest_first=sort == "amount"
+    )
     return PaymentPage(
         total=total,
         limit=limit,

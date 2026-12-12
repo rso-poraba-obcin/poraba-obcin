@@ -90,9 +90,9 @@ class RecipientOut(BaseModel):
     name: str
     address: str
     payments: int
-    amount: float = Field(description="EUR spent with this recipient in the year")
+    amount: float = Field(description="EUR spent with this recipient in the year or month")
     months: int = Field(description="Months in which the recipient was paid")
-    share: float = Field(description="Share of the municipality's spending, 0..1")
+    share: float = Field(description="Share of the municipality's spending in that time, 0..1")
 
 
 async def _year(repo: SqlAnalytics, year: int | None) -> int:
@@ -175,7 +175,7 @@ async def profile(
 @router.get(
     "/municipalities/{sifra}/recipients",
     response_model=list[RecipientOut],
-    summary="Largest recipients of a municipality's spending in a year",
+    summary="Largest recipients of a municipality's spending in a year or month",
     description="Spending only (salaries, taxes and own transfers excluded). Recipients are "
     "grouped by name as UJP writes it; private individuals appear as 'FIZIČNA OSEBA'.",
     responses=problem_responses(404),
@@ -185,11 +185,16 @@ async def recipients(
     repo: Repo,
     registry: Registry,
     year: YearQuery = None,
+    month: Annotated[
+        int | None, Query(ge=1, le=12, description="Only this month of the year", examples=[9])
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 20,
 ) -> list[RecipientOut]:
     _naziv(registry, sifra)
     y = await _year(repo, year)
     months = await repo.months(sifra, y)
+    if month is not None:
+        months = [m for m in months if m.period == f"{y}-{month:02d}"]
     spending = sum((m.totals.spending for m in months), Decimal(0))
     return [
         RecipientOut(
@@ -200,5 +205,5 @@ async def recipients(
             months=r.months,
             share=round(float(r.amount / spending), 4) if spending else 0.0,
         )
-        for r in await repo.recipients(sifra, y, limit)
+        for r in await repo.recipients(sifra, y, limit, month)
     ]

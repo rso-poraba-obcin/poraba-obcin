@@ -71,19 +71,17 @@ class SqlPayments:
         category: str | None,
         limit: int,
         offset: int,
+        largest_first: bool = False,
     ) -> tuple[int, list[PaymentRow]]:
         where = [PaymentRow.obcina == obcina]
         if period:
             where.append(PaymentRow.period == period)
         if category:
             where.append(PaymentRow.category == category)
-        q = (
-            select(PaymentRow)
-            .where(*where)
-            .order_by(PaymentRow.paid_on, PaymentRow.period, PaymentRow.line_no)
-            .limit(limit)
-            .offset(offset)
-        )
+        order = [PaymentRow.paid_on, PaymentRow.period, PaymentRow.line_no]
+        if largest_first:
+            order.insert(0, PaymentRow.amount.desc())
+        q = select(PaymentRow).where(*where).order_by(*order).limit(limit).offset(offset)
         async with self.db.session() as s:
             total = await s.scalar(select(func.count()).select_from(PaymentRow).where(*where))
             rows = list((await s.execute(q)).scalars())

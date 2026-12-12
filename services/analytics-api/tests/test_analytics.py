@@ -101,8 +101,9 @@ class FakeRepo:
             return []
         return [MonthTotals("2016-01", _t("60")), MonthTotals("2016-02", _t("40"))]
 
-    async def recipients(self, obcina, year, limit):
-        return [RecipientSpending("A D.O.O.", "X", 3, Decimal("75"), 2)][:limit]
+    async def recipients(self, obcina, year, limit, month=None):
+        amount = Decimal("75") if month is None else Decimal("30")
+        return [RecipientSpending("A D.O.O.", "X", 3, amount, 2)][:limit]
 
 
 def _client():
@@ -135,3 +136,14 @@ def test_profile_sums_months_and_recipient_shares():
     assert [m["period"] for m in p["months"]] == ["2016-01", "2016-02"]
     assert rec[0]["share"] == 0.75
     assert missing.status_code == 404 and unknown.status_code == 404
+
+
+def test_recipients_of_one_month_use_that_months_spending_for_the_share():
+    with _client() as c:
+        url = "/api/v1/municipalities/161/recipients"
+        january = c.get(url, params={"year": 2016, "month": 1}).json()
+        no_data = c.get(url, params={"year": 2016, "month": 12}).json()
+        invalid = c.get(url, params={"year": 2016, "month": 13})
+    assert january[0]["share"] == 0.5  # 30 of January's 60, not of the year's 100
+    assert no_data[0]["share"] == 0.0
+    assert invalid.status_code == 422

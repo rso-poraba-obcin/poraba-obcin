@@ -128,8 +128,13 @@ class SqlAnalytics:
         )
         return [MonthTotals(r.period, _totals(r)) for r in await self._all(q)]
 
-    async def recipients(self, obcina: str, year: int, limit: int) -> list[RecipientSpending]:
+    async def recipients(
+        self, obcina: str, year: int, limit: int, month: int | None = None
+    ) -> list[RecipientSpending]:
         R = MonthRecipientRow
+        where = [R.obcina == obcina, R.year == year]
+        if month is not None:
+            where.append(R.period == f"{year}-{month:02d}")
         amount = func.sum(R.amount)
         q = (
             select(
@@ -139,7 +144,7 @@ class SqlAnalytics:
                 amount.label("amount"),
                 func.count(R.period.distinct()).label("months"),
             )
-            .where(R.obcina == obcina, R.year == year)
+            .where(*where)
             .group_by(R.name)
             .order_by(amount.desc(), R.name)
             .limit(limit)

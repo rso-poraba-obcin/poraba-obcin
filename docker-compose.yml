@@ -1,6 +1,7 @@
 # Local test environment:  docker compose up --build
 #
 # Service URLs (host):
+#   UI             http://localhost:8080
 #   tzijz-ingest   http://localhost:8001/docs
 #   processing     http://localhost:8002/docs
 #   analytics-api  http://localhost:8003/docs
@@ -108,6 +109,18 @@ services:
         - { action: sync+restart, path: ./services/analytics-api/src, target: /src/services/analytics-api/src }
         - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
         - { action: rebuild, path: ./services/analytics-api/pyproject.toml }
+
+  # React app served by nginx, which also proxies /api to the services. It starts without
+  # the backend on purpose: the page then shows "data not available" instead of being down.
+  ui:
+    image: poraba/ui:local
+    restart: unless-stopped
+    build:
+      context: ./services/ui
+    ports: ["8080:8080"]
+    environment:
+      ANALYTICS_API_URL: http://analytics-api:8000
+      PROCESSING_API_URL: http://processing:8000
 
   # ---------------------------------------------------------------- infrastructure
   postgres:

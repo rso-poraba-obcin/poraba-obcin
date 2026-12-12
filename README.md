@@ -11,7 +11,8 @@ Projekt pri predmetu Računalniške storitve v oblaku (UL FRI, 2026/27).
 - **processing**: čiščenje podatkov in prepoznavanje dobaviteljev
 - **analytics-api**: agregati in kazalniki za prikaz
 - **UI**: spletna aplikacija z zemljevidom (React)
-- **tzijz-ingest** in **processing** že delujeta (skelet); ostale storitve so v načrtu.
+
+Delujejo **tzijz-ingest**, **processing**, **analytics-api** in **UI**; **reference-ingest** je v načrtu.
 
 ## Struktura repozitorija
 
@@ -20,6 +21,7 @@ libs/common/          poraba_common: skupna knjižnica (konfiguracija, logi, met
                       dogodki, NATS, odpornost, baza, blob), vgrajena v osnovno sliko
 docker/python/        en Dockerfile za vse Python storitve: cilj `base` (osnovna slika) in `service`
 services/<storitev>/  src/ (clean architecture), migrations/ (Alembic), tests/
+services/ui/          React aplikacija, nginx (statične datoteke + posredovanje /api)
 deploy/compose/       konfiguracija lokalne infrastrukture (Postgres, Prometheus, Grafana, Alloy)
 fixtures/ujp/         sintetične XLSX datoteke za mock UJP
 docs/                 dokumentacija; docs/configuration.md je generiran
@@ -36,8 +38,10 @@ docker compose watch              # (neobvezno) sprotno sinhroniziranje kode in 
 
 | Storitev | URL |
 |---|---|
+| Spletna aplikacija | http://localhost:8080 |
 | tzijz-ingest (OpenAPI) | http://localhost:8001/docs |
 | processing (OpenAPI) | http://localhost:8002/docs |
+| analytics-api (OpenAPI) | http://localhost:8003/docs |
 | Grafana (Prometheus + Loki) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | NATS monitoring | http://localhost:8222 |
@@ -61,6 +65,15 @@ uv sync                    # lokalno okolje za IDE
 uv run pytest              # testi
 uv run ruff check . && uv run ruff format .
 pre-commit install         # ruff + osnovna preverjanja pred vsakim commitom
+```
+
+Spletna aplikacija (React + Vite) potrebuje Node 22; `/api` posreduje na analytics-api (`localhost:8003`) in processing (`localhost:8002`):
+
+```sh
+cd services/ui
+npm ci
+npm run dev                # http://localhost:5173, sprotno osveževanje
+npm test && npm run build
 ```
 
 Brez lokalnega Pythona lahko teste poženeš v sliki storitve:
