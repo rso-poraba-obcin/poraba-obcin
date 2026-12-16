@@ -1,0 +1,70 @@
+{{- if .Values.azurite.enabled }}
+{{- $ctx := dict "root" $ "name" "azurite" }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: azurite
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  serviceName: azurite
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "poraba.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "poraba.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: azurite
+          image: {{ .Values.azurite.image }}
+          command: [azurite-blob, --blobHost, 0.0.0.0, --location, /data, --loose, --skipApiVersionCheck]
+          ports:
+            - name: blob
+              containerPort: 10000
+          readinessProbe:
+            tcpSocket: { port: blob }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: blob }
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.azurite.resources | nindent 12 }}
+          securityContext:
+            {{- include "poraba.containerSecurity" $ | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        {{- include "poraba.volumeClaim" .Values.azurite | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: azurite
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "poraba.selector" $ctx | nindent 4 }}
+  ports:
+    - name: blob
+      port: 10000
+      targetPort: blob
+{{- end }}

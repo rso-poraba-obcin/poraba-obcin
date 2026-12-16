@@ -1,0 +1,131 @@
+{{- /* ConfigMap, Deployment and Service for every entry in .Values.services. */ -}}
+{{- range $name, $svc := .Values.services }}
+{{- $ctx := dict "root" $ "name" $name }}
+{{- $config := merge (dict "environment" $.Values.environment) ($svc.config | default dict) $.Values.commonConfig }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+data:
+  config.yaml: |
+    {{- toYaml $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $svc.replicas }}
+  selector:
+    matchLabels:
+      {{- include "poraba.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "poraba.labels" $ctx | nindent 8 }}
+      annotations:
+        # A changed configuration restarts the pods.
+        checksum/config: {{ toYaml $config | sha256sum }}
+        checksum/secrets: {{ toYaml $.Values.secrets | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      {{- with $.Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      automountServiceAccountToken: false
+      # Otherwise Kubernetes injects variables such as NATS_PORT for every Service.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Retried until the database answers, so it also orders the first start. With more than
+        # one replica the pods may race; the loser fails on DDL that exists and is retried.
+        - name: migrate
+          image: {{ include "poraba.image" $ctx }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command: [alembic, upgrade, head]
+          env: &env
+            - name: CONFIG_FILE
+              value: /etc/poraba/config.yaml
+            - name: SERVICE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "poraba.secretName" $ }}
+                  key: service-db-password
+            - name: DATABASE_URL
+              value: postgresql+asyncpg://{{ $svc.database }}_svc:$(SERVICE_DB_PASSWORD)@{{ include "poraba.postgresHost" $ }}:5432/{{ $svc.database }}
+            {{- if $svc.blob }}
+            - name: BLOB_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "poraba.secretName" $ }}
+                  key: blob-connection-string
+            {{- end }}
+          volumeMounts: &mounts
+            - name: config
+              mountPath: /etc/poraba
+              readOnly: true
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          securityContext:
+            {{- include "poraba.containerSecurity" $ | nindent 12 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "poraba.image" $ctx }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          env: *env
+          volumeMounts: *mounts
+          ports:
+            - name: http
+              containerPort: 8000
+          # Startup: time to connect to NATS and blob storage. Liveness: the process answers.
+          # Readiness: database, NATS and blob storage answer too, otherwise no traffic.
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $svc.resources | nindent 12 }}
+          securityContext:
+            {{- include "poraba.containerSecurity" $ | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "poraba.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+{{- end }}

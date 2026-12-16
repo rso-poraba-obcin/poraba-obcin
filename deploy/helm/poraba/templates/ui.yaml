@@ -1,0 +1,70 @@
+{{- $ctx := dict "root" $ "name" "ui" }}
+{{- $suffix := printf "%s.svc.%s:8000" .Release.Namespace .Values.clusterDomain }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ui
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.ui.replicas }}
+  selector:
+    matchLabels:
+      {{- include "poraba.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "poraba.labels" $ctx | nindent 8 }}
+    spec:
+      {{- with $.Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ui
+          image: {{ include "poraba.image" $ctx }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            # Full names, because nginx does not use the DNS search list of the pod.
+            - name: ANALYTICS_API_URL
+              value: http://analytics-api.{{ $suffix }}
+            - name: PROCESSING_API_URL
+              value: http://processing.{{ $suffix }}
+          ports:
+            - name: http
+              containerPort: 8080
+          # Does not depend on the backend: without it the app shows "data not available".
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.ui.resources | nindent 12 }}
+          securityContext:
+            {{- include "poraba.containerSecurity" $ | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ .Values.ui.service.type }}
+  selector:
+    {{- include "poraba.selector" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.ui.service.port }}
+      targetPort: http
