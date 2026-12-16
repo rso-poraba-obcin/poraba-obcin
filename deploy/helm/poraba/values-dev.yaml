@@ -1,0 +1,22 @@
+# Local Kubernetes (Docker Desktop). Uses the images built by `docker compose build`, the Azurite
+# emulator and the same well-known local passwords as docker-compose.yml. Never use it on a
+# public cluster.
+environment: dev
+
+image:
+  registry: poraba
+  tag: local
+
+secrets:
+  postgresPassword: local-dev-only
+  serviceDbPassword: local-dev-only
+  # Azurite's documented, public development key (not a secret).
+  blobConnectionString: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+
+azurite:
+  enabled: true
+
+ui:
+  service:
+    # http://localhost:8090, next to docker compose on 8080
+    port: 8090

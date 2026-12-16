@@ -1,0 +1,16 @@
+[project]
+name = "processing"
+version = "0.1.0"
+description = "Parses raw payment files, keeps the event store and the transaction read models"
+requires-python = ">=3.13"
+dependencies = ["poraba-common", "openpyxl>=3.1"]
+
+[tool.uv.sources]
+poraba-common = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/processing"]

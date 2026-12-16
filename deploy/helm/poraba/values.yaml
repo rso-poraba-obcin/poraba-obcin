@@ -1,0 +1,108 @@
+# Defaults shared by every environment. values-dev.yaml and values-prod.yaml only contain
+# what differs. Install with exactly one of them on top:
+#   helm upgrade --install poraba deploy/helm/poraba -f deploy/helm/poraba/values-dev.yaml ...
+
+# local | dev | prod (the ENVIRONMENT setting of the services)
+environment: dev
+
+image:
+  # Full image name: <registry>/<service>:<tag>
+  registry: poraba
+  tag: local
+  pullPolicy: IfNotPresent
+  # Names of existing docker-registry Secrets, e.g. [ghcr]
+  pullSecrets: []
+
+# Passwords and connection strings. Either the chart creates the Secret from the values below
+# (dev only), or `existingSecret` names one that was created outside Helm (prod). Keys:
+#   postgres-password, service-db-password, blob-connection-string
+# Passwords end up inside database URLs, so use only letters, digits, "-" and "_".
+secrets:
+  existingSecret: ""
+  postgresPassword: ""
+  serviceDbPassword: ""
+  blobConnectionString: ""
+
+# Python services. All of them come from docker/python/Dockerfile and run the same way:
+# port 8000, /health/live, /health/ready, own database, migrations in an init container.
+#   database  name of the service's own database (its role is <database>_svc)
+#   blob      true if the service reads or writes the raw file archive
+#   config    service parameters, see docs/configuration.md (names in lower case)
+services:
+  tzijz-ingest:
+    # Keep 1: a running backfill lives in the memory of one pod.
+    replicas: 1
+    database: tzijz_ingest
+    blob: true
+    config:
+      ujp_base_url: https://storitve.ujp.gov.si
+      ujp_url_template: "{base}/RPU/zdijz/Excel.aspx?DatumOd={date_from}&DatumDo={date_to}&Davcna={davcna}"
+      ujp_min_interval_seconds: 1.0
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 384Mi }
+  processing:
+    # Keep 1: a running reprocess job lives in the memory of one pod.
+    replicas: 1
+    database: processing
+    blob: true
+    config:
+      reprocess_concurrency: 2
+    resources:
+      requests: { cpu: 100m, memory: 160Mi }
+      limits: { memory: 512Mi }
+  analytics-api:
+    replicas: 1
+    database: analytics
+    config: {}
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 256Mi }
+
+# Parameters that are the same for every Python service.
+commonConfig:
+  log_level: INFO
+
+ui:
+  replicas: 1
+  service:
+    # LoadBalancer gives a public address on AKS and localhost on Docker Desktop.
+    type: LoadBalancer
+    port: 80
+  resources:
+    requests: { cpu: 10m, memory: 16Mi }
+    limits: { memory: 64Mi }
+
+# In-cluster PostgreSQL: one server, one database and one role per service. Set enabled: false
+# and host to use a managed server instead; the databases and roles must then already exist.
+postgres:
+  enabled: true
+  host: ""
+  image: postgres:17-alpine
+  storage: 5Gi
+  # Empty = the default storage class of the cluster.
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+
+nats:
+  image: nats:2.12-alpine
+  storage: 2Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 256Mi }
+
+# Azure Blob Storage emulator. Development only; prod uses a real storage account.
+azurite:
+  enabled: false
+  image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+  storage: 5Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 20m, memory: 96Mi }
+    limits: { memory: 512Mi }
+
+# DNS suffix of the cluster. nginx in the UI needs full service names.
+clusterDomain: cluster.local

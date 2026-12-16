@@ -1,0 +1,213 @@
+sifra,naziv,davcna
+001,Ajdovščina,51533251
+002,Beltinci,39587282
+003,Bled,75845687
+004,Bohinj,43302904
+005,Borovnica,94882134
+006,Bovec,36828866
+007,Brda,58633391
+008,Brezovica,10773703
+009,Brežice,34944745
+010,Tišina,43730361
+011,Celje,56012390
+012,Cerklje na Gorenjskem,14251086
+013,Cerknica,72799595
+014,Cerkno,54677696
+015,Črenšovci,23656484
+016,Črna na Koroškem,44743548
+017,Črnomelj,83111697
+018,Destrnik,76286193
+019,Divača,48502502
+020,Dobrepolje,57506396
+021,Dobrova - Polhov Gradec,91166004
+022,Dol pri Ljubljani,81226748
+023,Domžale,62862006
+024,Dornava,44295839
+025,Dravograd,47554851
+026,Duplek,41316819
+027,Gorenja vas - Poljane,63943026
+028,Gorišnica,81877790
+029,Gornja Radgona,40051846
+030,Gornji Grad,89964268
+031,Gornji Petrovci,69366144
+032,Grosuplje,14067765
+033,Šalovci,83272631
+034,Hrastnik,83246274
+035,Hrpelje - Kozina,96355557
+036,Idrija,20497423
+037,Ig,47731206
+038,Ilirska Bistrica,19908911
+039,Ivančna Gorica,44105487
+040,Izola/Isola,16510801
+041,Jesenice,39795888
+042,Juršinci,11578491
+043,Kamnik,28232801
+044,Kanal,88524671
+045,Kidričevo,93796471
+046,Kobarid,89371925
+047,Kobilje,47774720
+048,Kočevje,20945892
+049,Komen,98324390
+050,Koper/Capodistria,40016803
+051,Kozje,17124379
+052,Kranj,55789935
+053,Kranjska Gora,81758006
+054,Krško,18845673
+055,Kungota,63326833
+056,Kuzma,64854302
+057,Laško,11734612
+058,Lenart,68458509
+059,Lendava/Lendva,27705935
+060,Litija,18369529
+061,Ljubljana,67593321
+062,Ljubno,57533776
+063,Ljutomer,60214406
+064,Logatec,55512844
+065,Loška dolina,78057370
+066,Loški Potok,47965525
+067,Luče,92082386
+068,Lukovica,19246331
+069,Majšperk,11993197
+070,Maribor,12709590
+071,Medvode,20991517
+072,Mengeš,74039059
+073,Metlika,74906275
+074,Mežica,82400776
+075,Miren - Kostanjevica,57235708
+076,Mislinja,87944154
+077,Moravče,41432851
+078,Moravske Toplice,62760963
+079,Mozirje,70998396
+080,Murska Sobota,32339828
+081,Muta,89876547
+082,Naklo,30835437
+083,Nazarje,43645151
+084,Nova Gorica,53055730
+085,Novo mesto,48768111
+086,Odranci,20765762
+087,Ormož,29924464
+088,Osilnica,27549887
+089,Pesnica,51503492
+090,Piran/Pirano,29263930
+091,Pivka,57255440
+092,Podčetrtek,83117989
+093,Podvelka,42106257
+094,Postojna,13053973
+095,Preddvor,77195108
+096,Ptuj,85675237
+097,Puconci,70902020
+098,Rače - Fram,85992046
+099,Radeče,50643720
+100,Radenci,53944640
+101,Radlje ob Dravi,12310727
+102,Radovljica,67759076
+103,Ravne na Koroškem,48626244
+104,Ribnica,61623059
+105,Rogašovci,61143707
+106,Rogaška Slatina,84699825
+107,Rogatec,47348429
+108,Ruše,81314485
+109,Semič,79049273
+110,Sevnica,99767392
+111,Sežana,66378443
+112,Slovenj Gradec,92076912
+113,Slovenska Bistrica,49960563
+114,Slovenske Konjice,65504038
+115,Starše,12241075
+116,Sveti Jurij ob Ščavnici,36670243
+117,Šenčur,85537322
+118,Šentilj,38253283
+119,Šentjernej,62524291
+120,Šentjur,20341253
+121,Škocjan,33551588
+122,Škofja Loka,18947271
+123,Škofljica,72177918
+124,Šmarje pri Jelšah,31214908
+125,Šmartno ob Paki,64225569
+126,Šoštanj,97214043
+127,Štore,78439388
+128,Tolmin,19588976
+129,Trbovlje,86624784
+130,Trebnje,34728317
+131,Tržič,23676264
+132,Turnišče,42090539
+133,Velenje,49082884
+134,Velike Lašče,54849799
+135,Videm,21061742
+136,Vipava,56416245
+137,Vitanje,28019610
+138,Vodice,61348139
+139,Vojnik,67288006
+140,Vrhnika,43542204
+141,Vuzenica,43178740
+142,Zagorje ob Savi,25643444
+143,Zavrč,47964332
+144,Zreče,35536519
+146,Železniki,59920327
+147,Žiri,69533768
+148,Benedikt,77399935
+149,Bistrica ob Sotli,22562605
+150,Bloke,47254629
+151,Braslovče,49877445
+152,Cankova,96320923
+153,Cerkvenjak,78110475
+154,Dobje,22084665
+155,Dobrna,71772626
+156,Dobrovnik/Dobronak,72637706
+157,Dolenjske Toplice,29941318
+158,Grad,70454540
+159,Hajdina,24866792
+160,Hoče - Slivnica,24685844
+161,Hodoš/Hodos,73790141
+162,Horjul,19084951
+163,Jezersko,84980923
+164,Komenda,22332570
+165,Kostel,17807328
+166,Križevci,84582057
+167,Lovrenc na Pohorju,11392657
+168,Markovci,57234213
+169,Miklavž na Dravskem polju,60592869
+170,Mirna Peč,57621594
+171,Oplotnica,70271046
+172,Podlehnik,30569320
+173,Polzela,27768228
+174,Prebold,39527972
+175,Prevalje,28520513
+176,Razkrižje,84157020
+177,Ribnica na Pohorju,87880300
+178,Selnica ob Dravi,36150380
+179,Sodražica,97149667
+180,Solčava,78412447
+181,Sveta Ana,59385081
+182,Sveti Andraž v Slov. goricah,72359528
+183,Šempeter - Vrtojba,44857390
+184,Tabor,43471862
+185,Trnovska vas,40178722
+186,Trzin,33714789
+187,Velika Polana,35407727
+188,Veržej,71491821
+189,Vransko,59929286
+190,Žalec,62546708
+191,Žetale,91024129
+192,Žirovnica,59713631
+193,Žužemberk,48985457
+194,Šmartno pri Litiji,99744686
+195,Apače,91194652
+196,Cirkulane,52739813
+197,Kostanjevica na Krki,71838449
+198,Makole,26682117
+199,Mokronog - Trebelno,28624777
+200,Poljčane,30543673
+201,Renče - Vogrsko,90522001
+202,Središče ob Dravi,72907932
+203,Straža,26246465
+204,Sveta Trojica v Slov. goricah,58878734
+205,Sveti Tomaž,46847758
+206,Šmarješke Toplice,80990258
+207,Gorje,66614198
+208,Log - Dragomer,77778642
+209,Rečica ob Savinji,45064440
+210,Sveti Jurij v Slov. goricah,58481435
+211,Šentrupert,43936377
+212,Mirna,80793509
+213,Ankaran/Ancarano,71620176

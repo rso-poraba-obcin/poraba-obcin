@@ -1,0 +1,20 @@
+# AKS. Set the image tag on the command line: --set image.tag=<git sha>
+# The Secret is created once, outside Helm and git (see docs/kubernetes.md).
+environment: prod
+
+image:
+  registry: ghcr.io/rso-poraba-obcin
+  tag: ""
+
+secrets:
+  existingSecret: poraba-secrets
+
+services:
+  analytics-api:
+    replicas: 2
+
+ui:
+  replicas: 2
+
+postgres:
+  storage: 16Gi
