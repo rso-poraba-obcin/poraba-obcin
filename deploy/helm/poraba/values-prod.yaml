@@ -18,3 +18,7 @@ ui:
 
 postgres:
   storage: 16Gi
+
+# Grafana at http://<ui-ip>/monitoring/, login `admin` / Secret key grafana-admin-password.
+monitoring:
+  enabled: true

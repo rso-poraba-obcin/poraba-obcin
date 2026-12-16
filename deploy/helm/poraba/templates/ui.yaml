@@ -39,6 +39,10 @@ spec:
               value: http://analytics-api.{{ $suffix }}
             - name: PROCESSING_API_URL
               value: http://processing.{{ $suffix }}
+            {{- if .Values.monitoring.enabled }}
+            - name: GRAFANA_URL
+              value: http://grafana.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}:3000
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

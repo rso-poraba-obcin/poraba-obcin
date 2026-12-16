@@ -15,13 +15,15 @@ image:
 
 # Passwords and connection strings. Either the chart creates the Secret from the values below
 # (dev only), or `existingSecret` names one that was created outside Helm (prod). Keys:
-#   postgres-password, service-db-password, blob-connection-string
+#   postgres-password, service-db-password, blob-connection-string,
+#   grafana-admin-password (only with monitoring and without monitoring.grafana.anonymousAdmin)
 # Passwords end up inside database URLs, so use only letters, digits, "-" and "_".
 secrets:
   existingSecret: ""
   postgresPassword: ""
   serviceDbPassword: ""
   blobConnectionString: ""
+  grafanaAdminPassword: ""
 
 # Python services. All of them come from docker/python/Dockerfile and run the same way:
 # port 8000, /health/live, /health/ready, own database, migrations in an init container.
@@ -103,6 +105,36 @@ azurite:
   resources:
     requests: { cpu: 20m, memory: 96Mi }
     limits: { memory: 512Mi }
+
+# Prometheus, Loki, Alloy and Grafana, the same stack as in docker compose
+# (templates/monitoring.yaml). Off by default; values-dev.yaml turns it on.
+monitoring:
+  enabled: false
+  prometheus:
+    image: prom/prometheus:v3.7.0
+    retention: 3d
+    resources:
+      requests: { cpu: 50m, memory: 192Mi }
+      limits: { memory: 512Mi }
+  loki:
+    image: grafana/loki:3.5.7
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { memory: 512Mi }
+  alloy:
+    image: grafana/alloy:v1.11.0
+    resources:
+      requests: { cpu: 20m, memory: 96Mi }
+      limits: { memory: 256Mi }
+  grafana:
+    image: grafana/grafana:12.2.0
+    # Served at http://<ui>/monitoring/ through the UI's nginx.
+    # false: login as `admin` with the Secret key grafana-admin-password.
+    # true: no login, every visitor is an admin. Only for a cluster nobody else can reach.
+    anonymousAdmin: false
+    resources:
+      requests: { cpu: 20m, memory: 96Mi }
+      limits: { memory: 256Mi }
 
 # DNS suffix of the cluster. nginx in the UI needs full service names.
 clusterDomain: cluster.local

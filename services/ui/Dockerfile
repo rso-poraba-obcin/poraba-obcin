@@ -11,6 +11,7 @@ RUN npm test && npm run build
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 ENV ANALYTICS_API_URL=http://analytics-api:8000 \
     PROCESSING_API_URL=http://processing:8000 \
+    GRAFANA_URL=http://grafana:3000 \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
