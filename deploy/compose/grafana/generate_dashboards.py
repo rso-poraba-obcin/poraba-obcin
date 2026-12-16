@@ -1,6 +1,8 @@
-"""Generate the provisioned Grafana dashboards (deploy/compose/grafana/dashboards/*.json).
+"""Generate the provisioned Grafana dashboards.
 
-Dashboards are code: edit this file and re-run it, instead of clicking in the UI.
+Dashboards are code: edit this file and re-run it, instead of clicking in the UI. The same JSON
+is written for docker compose and into the Helm chart (Helm can only read files inside the
+chart), so never edit either copy by hand.
 
     python deploy/compose/grafana/generate_dashboards.py
 """
@@ -10,7 +12,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-OUT = Path(__file__).parent / "dashboards"
+HERE = Path(__file__).parent
+OUTS = [
+    HERE / "dashboards",
+    HERE.parents[1] / "helm" / "poraba" / "files" / "grafana" / "dashboards",
+]
 PROM = {"type": "prometheus", "uid": "prometheus"}
 LOKI = {"type": "loki", "uid": "loki"}
 SVC = 'service=~"$service"'
@@ -676,12 +682,12 @@ def ingest() -> dict:
 
 
 def main() -> None:
-    OUT.mkdir(exist_ok=True)
     for name, d in {"services.json": services(), "ingest.json": ingest()}.items():
-        (OUT / name).write_text(
-            json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
-        print(OUT / name)
+        text = json.dumps(d, indent=2, ensure_ascii=False) + "\n"
+        for out in OUTS:
+            out.mkdir(parents=True, exist_ok=True)
+            (out / name).write_text(text, encoding="utf-8")
+            print(out / name)
 
 
 if __name__ == "__main__":

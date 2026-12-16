@@ -20,3 +20,9 @@ ui:
   service:
     # http://localhost:8090, next to docker compose on 8080
     port: 8090
+
+# Grafana at http://localhost:8090/monitoring/ without a login.
+monitoring:
+  enabled: true
+  grafana:
+    anonymousAdmin: true

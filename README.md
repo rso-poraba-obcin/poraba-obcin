@@ -23,6 +23,7 @@ docker/python/        en Dockerfile za vse Python storitve: cilj `base` (osnovna
 services/<storitev>/  src/ (clean architecture), migrations/ (Alembic), tests/
 services/ui/          React aplikacija, nginx (statične datoteke + posredovanje /api)
 deploy/compose/       konfiguracija lokalne infrastrukture (Postgres, Prometheus, Grafana, Alloy)
+deploy/helm/poraba/   Helm chart z nastavitvami za dev in prod
 fixtures/ujp/         sintetične XLSX datoteke za mock UJP
 docs/                 dokumentacija; docs/configuration.md je generiran
 ```
@@ -55,6 +56,10 @@ curl localhost:8002/api/v1/months
 curl localhost:8002/api/v1/streams/obcina:061:2024-01/events
 curl -X POST localhost:8002/api/v1/admin/projections/month-status/rebuild   # replay
 ```
+
+## Kubernetes
+
+Storitve, Postgres in NATS na Kubernetes namesti Helm chart `deploy/helm/poraba`. Navodila so v [docs/kubernetes.md](docs/kubernetes.md).
 
 ## Razvoj
 
