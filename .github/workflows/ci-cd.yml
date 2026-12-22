@@ -1,0 +1,116 @@
+# CI for all services, the UI and the Helm chart.
+#
+# Every pull request and every push to dev runs the checks, then builds all four
+# images to prove that they build. Nothing is pushed or deployed from here, so the
+# workflow needs no secrets. Deployment from main is added in a later step.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-python:
+    name: Python (lint, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: "3.13"   # same version as docker/python/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2   # this action has no short v10 tag
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-packages
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync pytest
+
+  test-ui:
+    name: UI (tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/ui/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  test-helm:
+    name: Helm chart (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        environment: [dev, prod]
+    env:
+      VALUES: deploy/helm/poraba/values-${{ matrix.environment }}.yaml
+      IMAGE_TAG: ${{ github.sha }}   # the prod values refuse to render without a tag
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+      - run: helm lint deploy/helm/poraba -f "$VALUES" --set image.tag="$IMAGE_TAG"
+      - run: helm template poraba deploy/helm/poraba -f "$VALUES" --set image.tag="$IMAGE_TAG" > /dev/null
+
+  build:
+    name: Image (${{ matrix.image }})
+    needs: [test-python, test-ui, test-helm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - image: tzijz-ingest
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=tzijz-ingest
+              PKG=tzijz_ingest
+          - image: processing
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=processing
+              PKG=processing
+          - image: analytics-api
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=analytics-api
+              PKG=analytics_api
+          - image: ui
+            context: services/ui
+            file: services/ui/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          build-args: ${{ matrix.build-args }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

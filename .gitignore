@@ -21,6 +21,10 @@ dist/
 # Env / secrets
 .env
 *.local.env
+package_token*
+
+# Course documents (contain personal data; the repo is public)
+docs/course/
 
 # Terraform (later)
 .terraform/
