@@ -1,0 +1,225 @@
+# CI/CD for all services, the UI and the Helm chart.
+#
+# Every pull request and every push to dev runs the checks, then builds all four
+# images to prove that they build. Nothing is pushed or deployed.
+#
+# A push to main runs the same checks, pushes the images to GHCR tagged with the
+# commit SHA, and deploys that SHA to AKS. If the cluster was stopped, the job starts
+# it and stops it again at the end. To roll back, re-run the workflow run of an older
+# commit; it deploys that commit's images. Database migrations are not rolled back.
+#
+# Settings of the GitHub environment "prod" (setup: docs/kubernetes.md):
+#   secrets    AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+#   variables  AKS_KEEP_RUNNING   "true" leaves the cluster running after a deployment
+#
+# The Azure login uses OIDC, so no password is stored. Images are pushed with the
+# built-in GITHUB_TOKEN.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the older run. On main it waits
+# instead, because cancelling in the middle of a deployment would leave it half done.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test-python:
+    name: Python (lint, tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      UV_PYTHON: "3.13"   # same version as docker/python/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2   # this action has no short v10 tag
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-packages
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync pytest
+
+  test-ui:
+    name: UI (tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/ui/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  test-helm:
+    name: Helm chart (${{ matrix.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        environment: [dev, prod]
+    env:
+      VALUES: deploy/helm/poraba/values-${{ matrix.environment }}.yaml
+      IMAGE_TAG: ${{ github.sha }}   # the prod values refuse to render without a tag
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+      - run: helm lint deploy/helm/poraba -f "$VALUES" --set image.tag="$IMAGE_TAG"
+      - run: helm template poraba deploy/helm/poraba -f "$VALUES" --set image.tag="$IMAGE_TAG" > /dev/null
+
+  build:
+    name: Image (${{ matrix.image }})
+    needs: [test-python, test-ui, test-helm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write   # used only on main, see "push" below
+    strategy:
+      matrix:
+        include:
+          - image: tzijz-ingest
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=tzijz-ingest
+              PKG=tzijz_ingest
+          - image: processing
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=processing
+              PKG=processing
+          - image: analytics-api
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=analytics-api
+              PKG=analytics_api
+          - image: ui
+            context: services/ui
+            file: services/ui/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          build-args: ${{ matrix.build-args }}
+          push: ${{ github.ref == 'refs/heads/main' }}
+          tags: ghcr.io/rso-poraba-obcin/${{ matrix.image }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: Deploy to AKS
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: prod
+    permissions:
+      contents: read
+      id-token: write   # OIDC login to Azure
+    env:
+      RESOURCE_GROUP: rso-rg
+      CLUSTER: rso-cluster
+      NAMESPACE: poraba
+      IMAGE_TAG: ${{ github.sha }}
+    defaults:
+      run:
+        shell: bash   # unlike the default shell, this one also fails on errors inside a pipe
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Start the cluster if it is stopped
+        id: cluster
+        run: |
+          state=$(az aks show -g "$RESOURCE_GROUP" -n "$CLUSTER" --query powerState.code -o tsv)
+          echo "The cluster is $state."
+          if [ "$state" != "Running" ]; then
+            # Written before the start, so that a failed start is also cleaned up.
+            echo "started=true" >> "$GITHUB_OUTPUT"
+            az aks start -g "$RESOURCE_GROUP" -n "$CLUSTER"
+          fi
+          az aks get-credentials -g "$RESOURCE_GROUP" -n "$CLUSTER"
+
+      # The disks of Postgres and NATS are tied to one zone. After a cluster start they can
+      # stay Pending if the node in that zone is full or if no node is in that zone.
+      - name: Wait for Postgres and NATS
+        run: |
+          for name in postgres nats; do
+            if ! kubectl rollout status "statefulset/$name" -n "$NAMESPACE" --timeout=5m; then
+              echo "::error title=$name did not start::Nothing was deployed. See docs/kubernetes.md for the zone problem and its workaround."
+              exit 1
+            fi
+          done
+
+      # Rolling update: an old pod stops only after its replacement is ready. If the new
+      # version never gets ready, the step fails and the old pods keep running.
+      - name: Helm upgrade
+        run: |
+          helm upgrade --install poraba deploy/helm/poraba \
+            -f deploy/helm/poraba/values-prod.yaml \
+            --namespace "$NAMESPACE" \
+            --set image.tag="$IMAGE_TAG" \
+            --wait --timeout 10m
+
+      - name: Smoke test through the public address
+        run: |
+          ip=$(kubectl get service ui -n "$NAMESPACE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          get() { curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 10 "http://$ip$1"; }
+
+          get / | grep '<div id="root">' > /dev/null
+          echo "The UI answers."
+
+          # Goes through nginx, analytics-api and Postgres.
+          years=$(get /api/v1/years | jq -ce 'map(.year)')
+          echo "The API answers. Years with data: $years"
+          if [ "$years" = "[]" ]; then
+            echo "::warning::The API answers, but the database has no data."
+          fi
+          echo "Deployed \`$IMAGE_TAG\` to http://$ip" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show the state of the cluster after a failure
+        if: failure()
+        run: |
+          kubectl get pods -n "$NAMESPACE" -o wide || true
+          kubectl get events -n "$NAMESPACE" --field-selector type=Warning --sort-by=.lastTimestamp | tail -n 40 || true
+          kubectl describe nodes | grep -A 8 "Allocated resources" || true
+
+      - name: Stop the cluster if this job started it
+        if: always() && steps.cluster.outputs.started == 'true' && vars.AKS_KEEP_RUNNING != 'true'
+        run: az aks stop -g "$RESOURCE_GROUP" -n "$CLUSTER"

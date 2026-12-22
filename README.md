@@ -81,11 +81,11 @@ npm run dev                # http://localhost:5173, sprotno osveževanje
 npm test && npm run build
 ```
 
-Brez lokalnega Pythona lahko teste poženeš v sliki storitve:
+Brez lokalnega Pythona lahko teste poženeš v sliki storitve (zastavici nadomestita nastavitve za pytest iz korenskega `pyproject.toml`, ki ga v sliki ni):
 
 ```sh
 docker run --rm --entrypoint sh poraba/processing:local -c \
-  "uv pip install -q pytest pytest-asyncio && cd /src && pytest -q libs/common/tests services/processing/tests"
+  "uv pip install -q pytest pytest-asyncio && cd /src && pytest -q -o asyncio_mode=auto --import-mode=importlib libs/common/tests services/processing/tests"
 ```
 
 Konfiguracijski parametri vseh storitev so v [docs/configuration.md](docs/configuration.md)
