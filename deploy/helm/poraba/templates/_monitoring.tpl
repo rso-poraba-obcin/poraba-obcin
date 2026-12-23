@@ -87,7 +87,7 @@ loki.write "local" {
 }
 {{- end }}
 
-{{/* Datasources and the dashboard folder, as in deploy/compose/grafana/provisioning. */}}
+{{/* Datasources, dashboard folder and alerts, as in deploy/compose/grafana/provisioning. */}}
 {{- define "poraba.grafanaProvisioning" -}}
 datasources.yml: |
   apiVersion: 1
@@ -114,4 +114,6 @@ dashboards.yml: |
       updateIntervalSeconds: 30
       options:
         path: /var/lib/grafana/dashboards
+log-alerts.json: |
+  {{- .Files.Get "files/grafana/alerting/log-alerts.json" | nindent 2 }}
 {{- end }}

@@ -46,6 +46,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # Rolling update: keep answering while the cluster stops routing requests to this pod.
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
           # Does not depend on the backend: without it the app shows "data not available".
           livenessProbe:
             httpGet: { path: /healthz, port: http }
@@ -65,7 +69,7 @@ metadata:
   labels:
     {{- include "poraba.labels" $ctx | nindent 4 }}
 spec:
-  type: {{ .Values.ui.service.type }}
+  type: {{ .Values.gateway.enabled | ternary "ClusterIP" .Values.ui.service.type }}
   selector:
     {{- include "poraba.selector" $ctx | nindent 4 }}
   ports:

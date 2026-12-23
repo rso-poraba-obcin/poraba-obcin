@@ -10,18 +10,23 @@ image:
 secrets:
   postgresPassword: local-dev-only
   serviceDbPassword: local-dev-only
+  gatewayAdminPassword: local-dev-only
+  gatewayReaderPassword: local-read-only
   # Azurite's documented, public development key (not a secret).
   blobConnectionString: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
 
 azurite:
   enabled: true
 
-ui:
+# https://localhost:8443, next to docker compose on 8080. The browser warns about the self-signed
+# certificate. http://localhost:8090 redirects there.
+gateway:
+  enabled: true
   service:
-    # http://localhost:8090, next to docker compose on 8080
-    port: 8090
+    httpPort: 8090
+    httpsPort: 8443
 
-# Grafana at http://localhost:8090/monitoring/ without a login.
+# Grafana at https://localhost:8443/monitoring/ without a login.
 monitoring:
   enabled: true
   grafana:

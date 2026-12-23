@@ -23,8 +23,18 @@ class Settings(ServiceSettings, DatabaseSettings, NatsSettings, BlobSettings):
     )
     ujp_min_interval_seconds: float = setting(
         0.0,
+        ge=0,
+        le=3600,
+        allow_inf_nan=False,
+        dynamic=True,
         description="Minimum pause between two UJP requests (politeness / rate limit). "
         "Use >= 1 against the real UJP.",
+    )
+    ujp_downloads_enabled: bool = setting(
+        True,
+        dynamic=True,
+        description="Feature switch for UJP downloads. `false` pauses a running backfill and "
+        "rejects single downloads.",
     )
     ujp_timeout_seconds: float = setting(30.0, description="HTTP timeout for one UJP download.")
     ujp_retry_attempts: int = setting(4, description="Attempts per download on transient errors.")

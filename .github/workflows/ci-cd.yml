@@ -47,6 +47,7 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pytest
+      - run: uv run --no-sync python scripts/export_openapi.py --check   # docs/api is complete
 
   test-ui:
     name: UI (tests, build)
@@ -187,6 +188,15 @@ jobs:
             fi
           done
 
+      - name: Check the accounts of the gateway
+        run: |
+          for key in gateway-admins gateway-readers; do
+            if [ -z "$(kubectl get secret poraba-secrets -n "$NAMESPACE" -o jsonpath="{.data.$key}")" ]; then
+              echo "::error title=$key is missing::Nothing was deployed. Run scripts/set-gateway-passwords.ps1 once, see docs/gateway.md."
+              exit 1
+            fi
+          done
+
       # Rolling update: an old pod stops only after its replacement is ready. If the new
       # version never gets ready, the step fails and the old pods keep running.
       - name: Helm upgrade
@@ -197,21 +207,30 @@ jobs:
             --set image.tag="$IMAGE_TAG" \
             --wait --timeout 10m
 
+      # DNS and, the first time, the certificate from Let's Encrypt need a few minutes. The
+      # certificate is verified, so a missing one fails the test.
       - name: Smoke test through the public address
         run: |
-          ip=$(kubectl get service ui -n "$NAMESPACE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
-          get() { curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 10 "http://$ip$1"; }
+          host=$(kubectl get configmap gateway -n "$NAMESPACE" -o jsonpath='{.data.host}')
+          get() { curl -fsS --retry 30 --retry-delay 10 --retry-all-errors --max-time 10 "https://$host$1"; }
+          status() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@"; }
 
           get / | grep '<div id="root">' > /dev/null
           echo "The UI answers."
 
-          # Goes through nginx, analytics-api and Postgres.
+          # Goes through the gateway, analytics-api and Postgres.
           years=$(get /api/v1/years | jq -ce 'map(.year)')
           echo "The API answers. Years with data: $years"
           if [ "$years" = "[]" ]; then
             echo "::warning::The API answers, but the database has no data."
           fi
-          echo "Deployed \`$IMAGE_TAG\` to http://$ip" >> "$GITHUB_STEP_SUMMARY"
+          get '/api/v1/payments?obcina=061&limit=1' > /dev/null
+          echo "The payments of processing answer."
+
+          test "$(status "http://$host/")" = 301
+          test "$(status "https://$host/admin/ingest/config")" = 401
+          echo "HTTP redirects to HTTPS, and the admin API asks for a password."
+          echo "Deployed \`$IMAGE_TAG\` to https://$host" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show the state of the cluster after a failure
         if: failure()

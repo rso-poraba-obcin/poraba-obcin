@@ -26,6 +26,7 @@ deploy/compose/       konfiguracija lokalne infrastrukture (Postgres, Prometheus
 deploy/helm/poraba/   Helm chart z nastavitvami za dev in prod
 fixtures/ujp/         sintetične XLSX datoteke za mock UJP
 docs/                 dokumentacija; docs/configuration.md je generiran
+loadtest/             obremenitveni test (k6) in rezultati
 ```
 
 ## Lokalni zagon
@@ -86,6 +87,25 @@ Brez lokalnega Pythona lahko teste poženeš v sliki storitve (zastavici nadomes
 ```sh
 docker run --rm --entrypoint sh poraba/processing:local -c \
   "uv pip install -q pytest pytest-asyncio && cd /src && pytest -q -o asyncio_mode=auto --import-mode=importlib libs/common/tests services/processing/tests"
+```
+
+### Javni vhod
+
+Na Kubernetesu je pred storitvami API gateway (Traefik): poti, HTTPS, gesla za administracijo in omejitev hitrosti. Opis in demo: [docs/gateway.md](docs/gateway.md).
+
+### Izpadi in obremenitev
+
+- [docs/odpornost.md](docs/odpornost.md): kaj deluje ob izpadu posameznega dela in demo `scripts/demo-outage.ps1`.
+- [docs/obremenitveni-test.md](docs/obremenitveni-test.md): test s k6, ozko grlo in primerjava pred popravkom in po njem.
+
+### Dokumentacija API
+
+Specifikacije OpenAPI vseh treh storitev so v mapi [docs/api](docs/api): oblika zahtev in odgovorov, primeri in napake. Odpreš jih lahko v orodju Swagger Editor ali Postman. Ko storitev teče, je ista dokumentacija na naslovu `/docs` (tabela zgoraj).
+
+Po spremembi končne točke datoteke ustvari znova, sicer CI javi napako:
+
+```sh
+uv run python scripts/export_openapi.py
 ```
 
 Konfiguracijski parametri vseh storitev so v [docs/configuration.md](docs/configuration.md)

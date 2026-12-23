@@ -475,15 +475,40 @@
       }
     },
     {
+      "type": "alertlist",
+      "title": "Alerts",
+      "description": "Alerts on log patterns. Empty when nothing is wrong.",
+      "options": {
+        "viewMode": "list",
+        "groupMode": "default",
+        "sortOrder": 3,
+        "maxItems": 20,
+        "stateFilter": {
+          "firing": true,
+          "pending": true,
+          "error": true,
+          "noData": false,
+          "normal": false
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      }
+    },
+    {
       "type": "row",
       "title": "HTTP",
-      "id": 7,
+      "id": 8,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 5
+        "y": 12
       },
       "panels": []
     },
@@ -534,12 +559,12 @@
           "sort": "desc"
         }
       },
-      "id": 8,
+      "id": 9,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 13
       }
     },
     {
@@ -589,24 +614,202 @@
           "sort": "desc"
         }
       },
-      "id": 9,
+      "id": 10,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 13
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Response cache of analytics-api",
+      "description": "hit: answered from memory. miss: built from the database, e.g. after new data arrived.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (result) (rate(response_cache_lookups_total[$__rate_interval]))",
+          "legendFormat": "{{result}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 21
       }
     },
     {
       "type": "row",
-      "title": "Events (NATS JetStream)",
-      "id": 10,
+      "title": "API gateway (Kubernetes only)",
+      "id": 12,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 28
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests / s by service",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (exported_service) (rate(label_replace(traefik_service_requests_total, \"exported_service\", \"$1\", \"service\", \"(.*)@.*\")[$__rate_interval:]))",
+          "legendFormat": "{{exported_service}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 13,
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests stopped by the gateway / s",
+      "description": "401: wrong or no password. 429: over the rate limit. 502, 504: the service does not answer.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (code) (rate(traefik_entrypoint_requests_total{code=~\"401|429|502|504\"}[$__rate_interval]))",
+          "legendFormat": "{{code}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 14,
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      }
+    },
+    {
+      "type": "row",
+      "title": "Events (NATS JetStream)",
+      "id": 15,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 36
       },
       "panels": []
     },
@@ -657,12 +860,12 @@
           "sort": "desc"
         }
       },
-      "id": 11,
+      "id": 16,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 15
+        "y": 37
       }
     },
     {
@@ -712,12 +915,12 @@
           "sort": "desc"
         }
       },
-      "id": 12,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 15
+        "y": 37
       }
     },
     {
@@ -767,24 +970,24 @@
           "sort": "desc"
         }
       },
-      "id": 13,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 15
+        "y": 37
       }
     },
     {
       "type": "row",
       "title": "Logs (Loki)",
-      "id": 14,
+      "id": 19,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 45
       },
       "panels": []
     },
@@ -836,12 +1039,12 @@
           "sort": "desc"
         }
       },
-      "id": 15,
+      "id": 20,
       "gridPos": {
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 24
+        "y": 46
       }
     },
     {
@@ -872,12 +1075,12 @@
         "prettifyLogMessage": false,
         "dedupStrategy": "none"
       },
-      "id": 16,
+      "id": 21,
       "gridPos": {
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 30
+        "y": 52
       }
     }
   ]

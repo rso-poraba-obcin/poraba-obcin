@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from analytics_api import api
 from analytics_api.application import ApplyMonthReplaced
+from analytics_api.cache import ResponseCache
 from analytics_api.domain import (
     MonthTotals,
     MunicipalityTotals,
@@ -112,6 +113,7 @@ def _client():
     app.include_router(api.router)
     app.state.analytics = FakeRepo()
     app.state.municipalities = municipalities()
+    app.state.response_cache = ResponseCache(60)
     return TestClient(app)
 
 
@@ -124,6 +126,17 @@ def test_map_lists_all_212_municipalities():
     assert data["161"]["totals"]["spending"] == 100.0
     assert data["161"]["totals"]["spending_share"] == 0.5
     assert data["001"]["totals"] is None  # no data -> null, still on the map
+
+
+def test_cached_answer_is_the_same_and_ignores_the_order_of_parameters():
+    url = "/api/v1/municipalities/161/recipients"
+    with _client() as c:
+        first = c.get(f"{url}?year=2016&limit=5")
+        c.app.state.analytics = None  # any further query would fail
+        again = c.get(f"{url}?limit=5&year=2016")
+    assert again.status_code == 200 and again.json() == first.json()
+    assert again.headers["content-type"] == first.headers["content-type"]
+    assert again.headers["x-correlation-id"] != first.headers["x-correlation-id"]
 
 
 def test_profile_sums_months_and_recipient_shares():

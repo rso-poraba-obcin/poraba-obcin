@@ -16,9 +16,20 @@ services:
 ui:
   replicas: 2
 
+# The DNS label gives the public address its name. It must be free in the region.
+gateway:
+  enabled: true
+  host: poraba-obcin.austriaeast.cloudapp.azure.com
+  acme:
+    enabled: true
+    azureZoneRedundantDisk: true
+  service:
+    annotations:
+      service.beta.kubernetes.io/azure-dns-label-name: poraba-obcin
+
 postgres:
   storage: 16Gi
 
-# Grafana at http://<ui-ip>/monitoring/, login `admin` / Secret key grafana-admin-password.
+# Grafana at https://<host>/monitoring/, login `admin` / Secret key grafana-admin-password.
 monitoring:
   enabled: true

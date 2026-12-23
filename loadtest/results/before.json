@@ -1,0 +1,126 @@
+{
+  "name": "before",
+  "failed": 0,
+  "rows": [
+    {
+      "users": 5,
+      "endpoint": "all",
+      "requests_per_second": 126.7,
+      "median_ms": 38.3,
+      "p95_ms": 63.1,
+      "p99_ms": 100.9
+    },
+    {
+      "users": 5,
+      "endpoint": "years",
+      "requests_per_second": null,
+      "median_ms": 53.8,
+      "p95_ms": 67.5,
+      "p99_ms": 107.7
+    },
+    {
+      "users": 5,
+      "endpoint": "map",
+      "requests_per_second": null,
+      "median_ms": 39.5,
+      "p95_ms": 58.5,
+      "p99_ms": 114.7
+    },
+    {
+      "users": 5,
+      "endpoint": "profile",
+      "requests_per_second": null,
+      "median_ms": 25.4,
+      "p95_ms": 43.8,
+      "p99_ms": 57.7
+    },
+    {
+      "users": 5,
+      "endpoint": "recipients",
+      "requests_per_second": null,
+      "median_ms": 40,
+      "p95_ms": 68.5,
+      "p99_ms": 83.4
+    },
+    {
+      "users": 20,
+      "endpoint": "all",
+      "requests_per_second": 119,
+      "median_ms": 170.4,
+      "p95_ms": 253.8,
+      "p99_ms": 311.4
+    },
+    {
+      "users": 20,
+      "endpoint": "years",
+      "requests_per_second": null,
+      "median_ms": 150.9,
+      "p95_ms": 213.9,
+      "p99_ms": 253.1
+    },
+    {
+      "users": 20,
+      "endpoint": "map",
+      "requests_per_second": null,
+      "median_ms": 205.6,
+      "p95_ms": 293.4,
+      "p99_ms": 348.5
+    },
+    {
+      "users": 20,
+      "endpoint": "profile",
+      "requests_per_second": null,
+      "median_ms": 129.6,
+      "p95_ms": 223.7,
+      "p99_ms": 266.2
+    },
+    {
+      "users": 20,
+      "endpoint": "recipients",
+      "requests_per_second": null,
+      "median_ms": 175.1,
+      "p95_ms": 244.4,
+      "p99_ms": 279.1
+    },
+    {
+      "users": 50,
+      "endpoint": "all",
+      "requests_per_second": 125,
+      "median_ms": 398.9,
+      "p95_ms": 607.3,
+      "p99_ms": 660.6
+    },
+    {
+      "users": 50,
+      "endpoint": "years",
+      "requests_per_second": null,
+      "median_ms": 350.3,
+      "p95_ms": 543.3,
+      "p99_ms": 637.2
+    },
+    {
+      "users": 50,
+      "endpoint": "map",
+      "requests_per_second": null,
+      "median_ms": 500.4,
+      "p95_ms": 646.8,
+      "p99_ms": 667
+    },
+    {
+      "users": 50,
+      "endpoint": "profile",
+      "requests_per_second": null,
+      "median_ms": 331,
+      "p95_ms": 551.9,
+      "p99_ms": 638.2
+    },
+    {
+      "users": 50,
+      "endpoint": "recipients",
+      "requests_per_second": null,
+      "median_ms": 387.6,
+      "p95_ms": 501.5,
+      "p99_ms": 566.5
+    }
+  ]
+}

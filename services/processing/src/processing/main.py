@@ -34,10 +34,11 @@ async def lifespan(app: FastAPI):
     bus = EventBus(settings.nats_url, settings.service_name, settings.nats_connect_timeout_seconds)
     store = SqlEventStore(db)
 
-    await bus.connect()
+    # Payments are read from the database alone. Without NATS or blob storage only the
+    # processing of new files waits.
     health.register("database", db.check)
-    health.register("nats", bus.check)
-    health.register("blob", blob.check)
+    health.register("nats", bus.check, critical=False)
+    health.register("blob", blob.check, critical=False)
 
     process = ProcessMonth(blob, store, bus, _replace_payments, settings.service_name)
     handler = HandleMonthFetched(process, store, bus)
@@ -46,11 +47,16 @@ async def lifespan(app: FastAPI):
     app.state.payments = SqlPayments(db)
     app.state.reprocess = reprocess
 
-    bus.subscribe(MonthFetched, handler, durable=settings.consumer_durable_name)
+    async def on_connected() -> None:
+        await app.state.config.start(bus.js)
+        bus.subscribe(MonthFetched, handler, durable=settings.consumer_durable_name)
+
+    bus.start(on_connected)
     try:
         yield
     finally:
         await reprocess.close()
+        await app.state.config.close()
         await bus.close()
         await blob.close()
         await db.close()

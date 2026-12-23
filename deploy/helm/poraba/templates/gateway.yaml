@@ -1,0 +1,201 @@
+{{- /*
+API gateway (requirement 23): Traefik is the only public entry to the application. It ends TLS,
+routes by path, limits the request rate and protects the admin APIs with a password.
+
+Routes come from a file instead of Ingress objects, so Traefik needs no access to the
+Kubernetes API.
+*/ -}}
+{{- if .Values.gateway.enabled }}
+{{- $g := .Values.gateway }}
+{{- $ctx := dict "root" $ "name" "gateway" }}
+{{- $dns := printf "%s.svc.%s" .Release.Namespace .Values.clusterDomain }}
+{{- /* path under /admin -> service */ -}}
+{{- $admin := dict "ingest" "tzijz-ingest" "processing" "processing" "analytics" "analytics-api" }}
+{{- $config := include "poraba.gatewayRoutes" (dict "root" $ "dns" $dns "admin" $admin) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+data:
+  # Read by the smoke test of the deployment.
+  host: {{ $g.host | quote }}
+  routes.yaml: |
+    {{- $config | nindent 4 }}
+---
+{{- if $g.acme.enabled }}
+{{- if $g.acme.azureZoneRedundantDisk }}
+# The certificate must survive a cluster stop, but nodes can come back in another zone. This disk
+# can be attached in every zone; the default ones only in the zone they were created in.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: poraba-zone-redundant
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+provisioner: disk.csi.azure.com
+parameters:
+  skuName: StandardSSD_ZRS
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gateway-certificates
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep   # Let's Encrypt limits how often it issues the same one
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if $g.acme.azureZoneRedundantDisk }}
+  storageClassName: poraba-zone-redundant
+  {{- end }}
+  resources:
+    requests:
+      storage: 1Gi
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  {{- if $g.acme.enabled }}
+  strategy:
+    type: Recreate   # two pods must not write the certificate file
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "poraba.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "poraba.labels" $ctx | nindent 8 }}
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+        checksum/secrets: {{ toYaml .Values.secrets | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        # Traefik refuses a certificate file that others can read. The default policy would
+        # change its mode at every start.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          image: {{ $g.image }}
+          args:
+            - --global.checknewversion=false
+            - --global.sendanonymoususage=false
+            - --providers.file.filename=/etc/traefik/routes.yaml
+            # X_Forwarded_For and similar would reach nginx as the real header.
+            - --global.aliasheadersstrategy=delete
+            # Port 80 only redirects to HTTPS.
+            - --entrypoints.web.address=:8000
+            - --entrypoints.web.http.redirections.entrypoint.to=:{{ $g.service.httpsPort }}
+            - --entrypoints.web.http.redirections.entrypoint.scheme=https
+            - --entrypoints.websecure.address=:8443
+            - --entrypoints.websecure.http.tls=true
+            {{- if $g.acme.enabled }}
+            - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+            - --entrypoints.websecure.http.tls.domains[0].main={{ required "gateway.host is required with gateway.acme.enabled" $g.host }}
+            - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+            - --certificatesresolvers.letsencrypt.acme.storage=/certificates/acme.json
+            - --certificatesresolvers.letsencrypt.acme.caserver={{ $g.acme.server }}
+            {{- end }}
+            # Keep answering while the cluster stops routing requests to a pod that ends.
+            - --entrypoints.web.transport.lifecycle.requestacceptgracetimeout=5s
+            - --entrypoints.websecure.transport.lifecycle.requestacceptgracetimeout=5s
+            # Health and metrics, not reachable from outside.
+            - --entrypoints.internal.address=:8082
+            - --ping=true
+            - --ping.entrypoint=internal
+            - --metrics.prometheus=true
+            - --metrics.prometheus.entrypoint=internal
+            - --log.level=INFO
+            - --log.format=json
+            - --accesslog=true
+            - --accesslog.format=json
+          ports:
+            - { name: web, containerPort: 8000 }
+            - { name: websecure, containerPort: 8443 }
+            - { name: internal, containerPort: 8082 }
+          readinessProbe:
+            httpGet: { path: /ping, port: internal }
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /ping, port: internal }
+            periodSeconds: 15
+          resources:
+            {{- toYaml $g.resources | nindent 12 }}
+          securityContext:
+            {{- include "poraba.containerSecurity" $ | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: config
+              mountPath: /etc/traefik
+              readOnly: true
+            - name: accounts
+              mountPath: /etc/gateway-accounts
+              readOnly: true
+            {{- if $g.acme.enabled }}
+            - name: certificates
+              mountPath: /certificates
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: gateway
+            items:
+              - { key: routes.yaml, path: routes.yaml }
+        - name: accounts
+          secret:
+            secretName: {{ include "poraba.secretName" $ }}
+            items:
+              - { key: gateway-admins, path: admins }
+              - { key: gateway-readers, path: readers }
+        {{- if $g.acme.enabled }}
+        - name: certificates
+          persistentVolumeClaim:
+            claimName: gateway-certificates
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  labels:
+    {{- include "poraba.labels" $ctx | nindent 4 }}
+  {{- with $g.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $g.service.type }}
+  {{- if eq $g.service.type "LoadBalancer" }}
+  # Keeps the address of the client, which the rate limit counts by.
+  externalTrafficPolicy: Local
+  {{- end }}
+  selector:
+    {{- include "poraba.selector" $ctx | nindent 4 }}
+  ports:
+    - { name: http, port: {{ $g.service.httpPort }}, targetPort: web }
+    - { name: https, port: {{ $g.service.httpsPort }}, targetPort: websecure }
+{{- end }}

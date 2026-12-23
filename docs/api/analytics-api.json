@@ -1,0 +1,1351 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "analytics-api",
+    "description": "Read side for the UI: municipal spending per year, month and recipient, built from `transactions.month.replaced` events. `spending` is the net figure without salaries, taxes and transfers to the municipality's own accounts.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness probe",
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                },
+                "example": {
+                  "status": "up",
+                  "service": "processing",
+                  "version": "0.1.0",
+                  "checks": {
+                    "database": {
+                      "duration_ms": 10.32,
+                      "status": "up"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/health/live"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness probe",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                },
+                "example": {
+                  "status": "up",
+                  "service": "processing",
+                  "version": "0.1.0",
+                  "checks": {
+                    "database": {
+                      "duration_ms": 10.32,
+                      "status": "up"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/health/ready"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A critical dependency is down",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                },
+                "example": {
+                  "status": "down",
+                  "service": "processing",
+                  "version": "0.1.0",
+                  "checks": {
+                    "database": {
+                      "status": "down",
+                      "duration_ms": 2000.41,
+                      "error": "TimeoutError"
+                    },
+                    "nats": {
+                      "status": "up",
+                      "duration_ms": 0.05
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Settings in use and where each value comes from (secrets are masked)",
+        "operationId": "show_config_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingOut"
+                  },
+                  "type": "array",
+                  "title": "Response Show Config Config Get"
+                },
+                "example": [
+                  {
+                    "name": "log_level",
+                    "value": "INFO",
+                    "source": "environment",
+                    "dynamic": true,
+                    "description": "Minimum log level."
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/config"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/years": {
+      "get": {
+        "tags": [
+          "spending"
+        ],
+        "summary": "Years with data and national totals",
+        "operationId": "years_api_v1_years_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/YearOut"
+                  },
+                  "type": "array",
+                  "title": "Response Years Api V1 Years Get"
+                },
+                "example": [
+                  {
+                    "year": 2016,
+                    "municipalities": 212,
+                    "totals": {
+                      "gross": 2407493487.49,
+                      "months": 2544,
+                      "own": 189951754.15,
+                      "payments": 1125762,
+                      "salary": 88662194.91,
+                      "spending": 2004861355.58,
+                      "spending_share": 0.8328,
+                      "tax": 124018182.85
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/years"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/municipalities": {
+      "get": {
+        "tags": [
+          "spending"
+        ],
+        "summary": "All 212 municipalities with their totals for a year (map data)",
+        "operationId": "municipalities_api_v1_municipalities_get",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar year; default = latest with data",
+              "title": "Year"
+            },
+            "description": "Calendar year; default = latest with data"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MunicipalityOut"
+                  },
+                  "title": "Response Municipalities Api V1 Municipalities Get"
+                },
+                "example": [
+                  {
+                    "sifra": "061",
+                    "naziv": "Ljubljana",
+                    "totals": {
+                      "months": 12,
+                      "payments": 58889,
+                      "gross": 369890315.16,
+                      "spending": 340281059.15,
+                      "salary": 9978078.02,
+                      "tax": 17310322.18,
+                      "own": 2320855.81,
+                      "spending_share": 0.92
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "No Data": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "No Data",
+                      "status": 404,
+                      "detail": "no spending data has been processed yet",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/api/v1/municipalities"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/municipalities/{sifra}": {
+      "get": {
+        "tags": [
+          "spending"
+        ],
+        "summary": "One municipality: year totals and month by month",
+        "operationId": "profile_api_v1_municipalities__sifra__get",
+        "parameters": [
+          {
+            "name": "sifra",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{3}$",
+              "description": "SURS code",
+              "examples": [
+                "061"
+              ],
+              "title": "Sifra"
+            },
+            "description": "SURS code"
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar year; default = latest with data",
+              "title": "Year"
+            },
+            "description": "Calendar year; default = latest with data"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                },
+                "example": {
+                  "sifra": "061",
+                  "naziv": "Ljubljana",
+                  "year": 2016,
+                  "totals": {
+                    "months": 12,
+                    "payments": 58889,
+                    "gross": 369890315.16,
+                    "spending": 340281059.15,
+                    "salary": 9978078.02,
+                    "tax": 17310322.18,
+                    "own": 2320855.81,
+                    "spending_share": 0.92
+                  },
+                  "months": [
+                    {
+                      "period": "2016-01",
+                      "totals": {
+                        "gross": 35714044.32,
+                        "months": 1,
+                        "own": 189148.85,
+                        "payments": 3933,
+                        "salary": 805928.31,
+                        "spending": 32519715.93,
+                        "spending_share": 0.9106,
+                        "tax": 2199251.23
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "no municipality with SURS code 999",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061"
+                    }
+                  },
+                  "No Data": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "No Data",
+                      "status": 404,
+                      "detail": "no data for Ljubljana in 2015",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/api/v1/municipalities/061"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/municipalities/{sifra}/recipients": {
+      "get": {
+        "tags": [
+          "spending"
+        ],
+        "summary": "Largest recipients of a municipality's spending in a year or month",
+        "description": "Spending only (salaries, taxes and own transfers excluded). Recipients are grouped by name as UJP writes it; private individuals appear as 'FIZIČNA OSEBA'.",
+        "operationId": "recipients_api_v1_municipalities__sifra__recipients_get",
+        "parameters": [
+          {
+            "name": "sifra",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{3}$",
+              "description": "SURS code",
+              "examples": [
+                "061"
+              ],
+              "title": "Sifra"
+            },
+            "description": "SURS code"
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar year; default = latest with data",
+              "title": "Year"
+            },
+            "description": "Calendar year; default = latest with data"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 12,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this month of the year",
+              "examples": [
+                9
+              ],
+              "title": "Month"
+            },
+            "description": "Only this month of the year"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "description": "Most recipients to return",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Most recipients to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecipientOut"
+                  },
+                  "title": "Response Recipients Api V1 Municipalities  Sifra  Recipients Get"
+                },
+                "example": [
+                  {
+                    "name": "UNICREDIT BANKA SLOVENIJA D.D.",
+                    "address": "ŠMARTINSKA CESTA 140, 1000 LJUBLJANA",
+                    "payments": 204,
+                    "amount": 72341294.99,
+                    "months": 12,
+                    "share": 0.2126
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipients"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "no municipality with SURS code 999",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipients"
+                    }
+                  },
+                  "No Data": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "No Data",
+                      "status": 404,
+                      "detail": "no spending data has been processed yet",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipients"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/api/v1/municipalities/061/recipients"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CheckResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Status",
+            "description": "Result of the check",
+            "examples": [
+              "up"
+            ]
+          },
+          "duration_ms": {
+            "type": "number",
+            "title": "Duration Ms",
+            "description": "How long the check took",
+            "examples": [
+              10.32
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Reason, if the check failed",
+            "examples": [
+              null
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "duration_ms"
+        ],
+        "title": "CheckResult"
+      },
+      "HealthReport": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "degraded",
+              "down"
+            ],
+            "title": "Status",
+            "description": "`up`: every check is up. `degraded`: only a dependency that requests can do without is down. `down`: requests cannot be answered.",
+            "examples": [
+              "up"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "Name of the service",
+            "examples": [
+              "processing"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Version of the service",
+            "examples": [
+              "0.1.0"
+            ]
+          },
+          "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "type": "object",
+            "title": "Checks",
+            "description": "Dependencies by name; empty for the liveness probe",
+            "default": {},
+            "examples": [
+              {
+                "database": {
+                  "duration_ms": 10.32,
+                  "status": "up"
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version"
+        ],
+        "title": "HealthReport"
+      },
+      "MonthOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "title": "Period",
+            "description": "Month, YYYY-MM",
+            "examples": [
+              "2016-01"
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsOut",
+            "description": "Totals of the month",
+            "examples": [
+              {
+                "gross": 35714044.32,
+                "months": 1,
+                "own": 189148.85,
+                "payments": 3933,
+                "salary": 805928.31,
+                "spending": 32519715.93,
+                "spending_share": 0.9106,
+                "tax": 2199251.23
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "totals"
+        ],
+        "title": "MonthOut"
+      },
+      "MunicipalityOut": {
+        "properties": {
+          "sifra": {
+            "type": "string",
+            "title": "Sifra",
+            "description": "SURS code",
+            "examples": [
+              "061"
+            ]
+          },
+          "naziv": {
+            "type": "string",
+            "title": "Naziv",
+            "description": "Name",
+            "examples": [
+              "Ljubljana"
+            ]
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotalsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None if there is no data for the year"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sifra",
+          "naziv",
+          "totals"
+        ],
+        "title": "MunicipalityOut"
+      },
+      "Problem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Always `about:blank`",
+            "default": "about:blank",
+            "examples": [
+              "about:blank"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Kind of error",
+            "examples": [
+              "Not Found"
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP status code",
+            "examples": [
+              404
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "What went wrong",
+            "examples": [
+              "fetch 42 does not exist"
+            ]
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance",
+            "description": "Path of the request",
+            "examples": [
+              "/api/v1/fetches/42"
+            ]
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id",
+            "description": "Finds the request in the logs of all services",
+            "examples": [
+              "e554b4bb029049a5a765453fdfec969b"
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors",
+            "description": "Validation errors only: where (`loc`) and what (`msg`)",
+            "examples": [
+              [
+                {
+                  "loc": [
+                    "query",
+                    "limit"
+                  ],
+                  "msg": "Input should be a valid integer"
+                }
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "Problem",
+        "description": "RFC 7807 error body returned by every endpoint on failure."
+      },
+      "ProfileOut": {
+        "properties": {
+          "sifra": {
+            "type": "string",
+            "title": "Sifra",
+            "description": "SURS code",
+            "examples": [
+              "061"
+            ]
+          },
+          "naziv": {
+            "type": "string",
+            "title": "Naziv",
+            "description": "Name",
+            "examples": [
+              "Ljubljana"
+            ]
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "description": "Calendar year",
+            "examples": [
+              2016
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsOut",
+            "description": "Totals of the year"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MonthOut"
+            },
+            "type": "array",
+            "title": "Months",
+            "description": "Months with data, in order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sifra",
+          "naziv",
+          "year",
+          "totals",
+          "months"
+        ],
+        "title": "ProfileOut"
+      },
+      "RecipientOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Recipient as written by UJP",
+            "examples": [
+              "UNICREDIT BANKA SLOVENIJA D.D."
+            ]
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Address of the recipient",
+            "examples": [
+              "ŠMARTINSKA CESTA 140, 1000 LJUBLJANA"
+            ]
+          },
+          "payments": {
+            "type": "integer",
+            "title": "Payments",
+            "description": "Number of payments",
+            "examples": [
+              204
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount",
+            "description": "EUR spent with this recipient in the year or month",
+            "examples": [
+              72341294.99
+            ]
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months",
+            "description": "Months in which the recipient was paid",
+            "examples": [
+              12
+            ]
+          },
+          "share": {
+            "type": "number",
+            "title": "Share",
+            "description": "Share of the municipality's spending in that time, 0..1",
+            "examples": [
+              0.2126
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "payments",
+          "amount",
+          "months",
+          "share"
+        ],
+        "title": "RecipientOut"
+      },
+      "SettingOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Name of the setting",
+            "examples": [
+              "log_level"
+            ]
+          },
+          "value": {
+            "title": "Value",
+            "description": "Value in use; secrets are masked",
+            "examples": [
+              "INFO"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "`default`, `file`, `.env`, `environment`, or the key on the config server",
+            "examples": [
+              "environment"
+            ]
+          },
+          "dynamic": {
+            "type": "boolean",
+            "title": "Dynamic",
+            "description": "Can change without a restart",
+            "examples": [
+              true
+            ]
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "What the setting does",
+            "examples": [
+              "Minimum log level."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "source",
+          "dynamic",
+          "description"
+        ],
+        "title": "SettingOut"
+      },
+      "TotalsOut": {
+        "properties": {
+          "months": {
+            "type": "integer",
+            "title": "Months",
+            "description": "Months with data",
+            "examples": [
+              12
+            ]
+          },
+          "payments": {
+            "type": "integer",
+            "title": "Payments",
+            "description": "Number of payments (all categories)",
+            "examples": [
+              58889
+            ]
+          },
+          "gross": {
+            "type": "number",
+            "title": "Gross",
+            "description": "EUR, all payments",
+            "examples": [
+              369890315.16
+            ]
+          },
+          "spending": {
+            "type": "number",
+            "title": "Spending",
+            "description": "EUR, net: without salaries, taxes and own transfers",
+            "examples": [
+              340281059.15
+            ]
+          },
+          "salary": {
+            "type": "number",
+            "title": "Salary",
+            "description": "EUR, salaries",
+            "examples": [
+              9978078.02
+            ]
+          },
+          "tax": {
+            "type": "number",
+            "title": "Tax",
+            "description": "EUR, taxes and contributions",
+            "examples": [
+              17310322.18
+            ]
+          },
+          "own": {
+            "type": "number",
+            "title": "Own",
+            "description": "EUR, transfers to own accounts and deposits",
+            "examples": [
+              2320855.81
+            ]
+          },
+          "spending_share": {
+            "type": "number",
+            "title": "Spending Share",
+            "description": "spending / gross, 0..1",
+            "examples": [
+              0.92
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "months",
+          "payments",
+          "gross",
+          "spending",
+          "salary",
+          "tax",
+          "own",
+          "spending_share"
+        ],
+        "title": "TotalsOut"
+      },
+      "YearOut": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year",
+            "description": "Calendar year",
+            "examples": [
+              2016
+            ]
+          },
+          "municipalities": {
+            "type": "integer",
+            "title": "Municipalities",
+            "description": "Municipalities with at least one month of data",
+            "examples": [
+              212
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/TotalsOut",
+            "description": "All municipalities together",
+            "examples": [
+              {
+                "gross": 2407493487.49,
+                "months": 2544,
+                "own": 189951754.15,
+                "payments": 1125762,
+                "salary": 88662194.91,
+                "spending": 2004861355.58,
+                "spending_share": 0.8328,
+                "tax": 124018182.85
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "municipalities",
+          "totals"
+        ],
+        "title": "YearOut"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "spending",
+      "description": "Aggregates for the map and profiles"
+    },
+    {
+      "name": "health",
+      "description": "Liveness/readiness"
+    },
+    {
+      "name": "config",
+      "description": "Settings in use"
+    }
+  ]
+}

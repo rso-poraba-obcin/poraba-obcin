@@ -24,6 +24,7 @@ dependencies = [
 [project.scripts]
 poraba-healthcheck = "poraba_common.health:cli"
 poraba-config-docs = "poraba_common.config_docs:main"
+poraba-config = "poraba_common.dynamic:cli"
 
 [build-system]
 requires = ["hatchling"]

@@ -6,3 +6,12 @@ class Settings(ServiceSettings, DatabaseSettings, NatsSettings):
     consumer_durable_name: str = setting(
         "analytics", description="JetStream durable consumer name for transactions.month.replaced."
     )
+    response_cache_seconds: float = setting(
+        60.0,
+        ge=0,
+        le=86400,
+        allow_inf_nan=False,
+        dynamic=True,
+        description="How long a finished response may be reused. New data clears the cache "
+        "right away; this only limits the age if that message is lost. `0` turns the cache off.",
+    )

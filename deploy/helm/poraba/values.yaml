@@ -16,7 +16,8 @@ image:
 # Passwords and connection strings. Either the chart creates the Secret from the values below
 # (dev only), or `existingSecret` names one that was created outside Helm (prod). Keys:
 #   postgres-password, service-db-password, blob-connection-string,
-#   grafana-admin-password (only with monitoring and without monitoring.grafana.anonymousAdmin)
+#   grafana-admin-password (only with monitoring and without monitoring.grafana.anonymousAdmin),
+#   gateway-admins, gateway-readers (only with gateway: accounts as `htpasswd` writes them)
 # Passwords end up inside database URLs, so use only letters, digits, "-" and "_".
 secrets:
   existingSecret: ""
@@ -24,6 +25,9 @@ secrets:
   serviceDbPassword: ""
   blobConnectionString: ""
   grafanaAdminPassword: ""
+  # Passwords of the accounts `admin` and `reader` for /admin/ on the gateway
+  gatewayAdminPassword: ""
+  gatewayReaderPassword: ""
 
 # Python services. All of them come from docker/python/Dockerfile and run the same way:
 # port 8000, /health/live, /health/ready, own database, migrations in an init container.
@@ -51,7 +55,7 @@ services:
     config:
       reprocess_concurrency: 2
     resources:
-      requests: { cpu: 100m, memory: 160Mi }
+      requests: { cpu: 50m, memory: 160Mi }
       limits: { memory: 512Mi }
   analytics-api:
     replicas: 1
@@ -68,12 +72,39 @@ commonConfig:
 ui:
   replicas: 1
   service:
+    # Only without the gateway; behind it the UI is reachable only inside the cluster.
     # LoadBalancer gives a public address on AKS and localhost on Docker Desktop.
     type: LoadBalancer
     port: 80
   resources:
     requests: { cpu: 10m, memory: 16Mi }
     limits: { memory: 64Mi }
+
+# API gateway: Traefik as the only public entry (templates/gateway.yaml, docs/gateway.md).
+gateway:
+  enabled: false
+  image: traefik:v3.8.3
+  # Public host name, needed for a certificate from Let's Encrypt.
+  host: ""
+  acme:
+    # false: Traefik's self-signed certificate, browsers show a warning. Only for local use.
+    enabled: false
+    # To try things out without using up the limits (certificate not trusted by browsers):
+    # https://acme-staging-v02.api.letsencrypt.org/directory
+    server: https://acme-v02.api.letsencrypt.org/directory
+    # Azure only: keep the certificate on a disk that can be used in every zone.
+    azureZoneRedundantDisk: false
+  service:
+    type: LoadBalancer
+    httpPort: 80
+    httpsPort: 443
+    annotations: {}
+  # Requests per second of one client address, and how many may come at once.
+  rateLimit: { average: 50, burst: 200 }
+  adminRateLimit: { average: 5, burst: 20 }
+  resources:
+    requests: { cpu: 20m, memory: 48Mi }
+    limits: { memory: 192Mi }
 
 # In-cluster PostgreSQL: one server, one database and one role per service. Set enabled: false
 # and host to use a managed server instead; the databases and roles must then already exist.
@@ -128,7 +159,7 @@ monitoring:
       limits: { memory: 256Mi }
   grafana:
     image: grafana/grafana:12.2.0
-    # Served at http://<ui>/monitoring/ through the UI's nginx.
+    # Served at /monitoring/ through the gateway (without it through the UI's nginx).
     # false: login as `admin` with the Secret key grafana-admin-password.
     # true: no login, every visitor is an admin. Only for a cluster nobody else can reach.
     anonymousAdmin: false

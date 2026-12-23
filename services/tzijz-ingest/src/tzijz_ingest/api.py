@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+import nats.errors
+from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from poraba_common.api import API_PREFIX, AppError, problem_responses
@@ -14,6 +15,7 @@ from tzijz_ingest.application import (
     BackfillAlreadyRunning,
     BackfillJob,
     BackfillState,
+    DownloadsPaused,
     FetchMonth,
 )
 from tzijz_ingest.domain import Fetch, FetchStatus, MonthKey
@@ -24,6 +26,8 @@ backfills = APIRouter(prefix=f"{API_PREFIX}/backfills", tags=["backfills"])
 municipalities_router = APIRouter(prefix=f"{API_PREFIX}/municipalities", tags=["municipalities"])
 
 _PERIOD = r"^\d{4}-(0[1-9]|1[0-2])$"
+_BackfillId = Annotated[int, Path(description="Number of the backfill", examples=[2])]
+_BACKFILL_NOT_FOUND = (404, "Not Found", "backfill 2 does not exist")
 
 
 class FetchRequest(BaseModel):
@@ -38,17 +42,37 @@ class FetchRequest(BaseModel):
 
 
 class FetchOut(BaseModel):
-    id: int
-    obcina: str
-    period: str
-    status: FetchStatus
-    source_url: str
-    sha256: str | None
-    size_bytes: int | None
-    blob_path: str | None
-    error: str | None
-    started_at: datetime
-    finished_at: datetime | None
+    id: int = Field(description="Number of the download", examples=[2551])
+    obcina: str = Field(description="SURS municipality code", examples=["061"])
+    period: str = Field(description="Month, YYYY-MM", examples=["2024-01"])
+    status: FetchStatus = Field(
+        description="`published`: new or changed file, processing was notified. `unchanged`: same "
+        "content as before. `not_found`: UJP has no file. `failed`: see `error`. `running` and "
+        "`stored` are intermediate.",
+        examples=["published"],
+    )
+    source_url: str = Field(
+        description="Address the file was downloaded from",
+        examples=[
+            "https://storitve.ujp.gov.si/RPU/zdijz/Excel.aspx"
+            "?DatumOd=01.01.2024&DatumDo=31.01.2024&Davcna=67593321"
+        ],
+    )
+    sha256: str | None = Field(
+        description="Hash of the file's content; decides whether the file changed",
+        examples=["c33d65f3d4db5fb8fc006d2778b42756491c5abee1ea351e9fdbac14d8244db6"],
+    )
+    size_bytes: int | None = Field(description="Size of the file", examples=[153004])
+    blob_path: str | None = Field(
+        description="Where the file is archived", examples=["061/2024-01/c33d65f3d4db5fb8.xlsx"]
+    )
+    error: str | None = Field(description="Reason, if the download failed", examples=[None])
+    started_at: datetime = Field(
+        description="Start of the download, UTC", examples=["2026-12-22T13:18:30.350000Z"]
+    )
+    finished_at: datetime | None = Field(
+        description="End of the download, UTC", examples=["2026-12-22T13:18:31.420000Z"]
+    )
 
     @classmethod
     def of(cls, f: Fetch) -> FetchOut:
@@ -92,7 +116,12 @@ def _backfill(request: Request) -> Backfill:
         "file, the file is archived in blob storage and `tzijz.month.fetched` is published. "
         "Resulting status: `published`, `unchanged` or `not_found`."
     ),
-    responses=problem_responses(422, 502, 503),
+    responses=problem_responses(
+        (422, "Unknown Municipality", "no municipality with SURS code 999"),
+        (502, "UJP Download Failed", "ConnectError: [Errno -2] Name or service not known"),
+        (503, "UJP Unavailable", "circuit 'ujp' is open; retry later"),
+        (503, "Downloads Paused", "UJP downloads are switched off (ujp_downloads_enabled)"),
+    ),
 )
 async def create_fetch(
     body: FetchRequest,
@@ -103,18 +132,51 @@ async def create_fetch(
         raise AppError(422, "Unknown Municipality", f"no municipality with SURS code {body.obcina}")
     try:
         return FetchOut.of(await fetch_month(MonthKey(body.obcina, body.period)))
+    except DownloadsPaused as exc:
+        raise AppError(503, "Downloads Paused", str(exc)) from exc
     except CircuitOpenError as exc:
         raise AppError(503, "UJP Unavailable", f"{exc}; retry later") from exc
     except Exception as exc:
         raise AppError(502, "UJP Download Failed", f"{type(exc).__name__}: {exc}") from exc
 
 
+@router.post(
+    "/resend",
+    response_model=FetchOut,
+    summary="Process the latest file of a month again",
+    description="Publishes `tzijz.month.fetched` again for the file that is already archived. "
+    "For a month that processing rejected, e.g. after its parser was fixed. UJP is not contacted.",
+    responses=problem_responses(
+        (404, "Not Found", "no file of 061 for 2024-01 has been published yet"),
+        (503, "Events Unavailable", "the event was not sent: TimeoutError: nats: timeout"),
+    ),
+)
+async def resend(
+    body: FetchRequest, fetch_month: Annotated[FetchMonth, Depends(_use_case)]
+) -> FetchOut:
+    try:
+        fetch = await fetch_month.resend(MonthKey(body.obcina, body.period))
+    except (ConnectionError, nats.errors.Error) as exc:
+        detail = f"the event was not sent: {type(exc).__name__}: {exc}"
+        raise AppError(503, "Events Unavailable", detail) from exc
+    if fetch is None:
+        detail = f"no file of {body.obcina} for {body.period} has been published yet"
+        raise AppError(404, "Not Found", detail)
+    return FetchOut.of(fetch)
+
+
 @router.get("", response_model=list[FetchOut], summary="List fetches, newest first")
 async def list_fetches(
     repo: Annotated[FetchRepository, Depends(_repo)],
-    obcina: Annotated[str | None, Query(pattern=r"^\d{3}$", examples=["061"])] = None,
-    period: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}$", examples=["2024-01"])] = None,
-    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+    obcina: Annotated[
+        str | None,
+        Query(pattern=r"^\d{3}$", description="Only this municipality (SURS)", examples=["061"]),
+    ] = None,
+    period: Annotated[
+        str | None,
+        Query(pattern=r"^\d{4}-\d{2}$", description="Only this month", examples=["2024-01"]),
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=500, description="Most rows to return")] = 50,
 ) -> list[FetchOut]:
     return [FetchOut.of(f) for f in await repo.list(obcina, period, limit)]
 
@@ -123,9 +185,12 @@ async def list_fetches(
     "/{fetch_id}",
     response_model=FetchOut,
     summary="Get one fetch",
-    responses=problem_responses(404),
+    responses=problem_responses((404, "Not Found", "fetch 42 does not exist")),
 )
-async def get_fetch(fetch_id: int, repo: Annotated[FetchRepository, Depends(_repo)]) -> FetchOut:
+async def get_fetch(
+    fetch_id: Annotated[int, Path(description="Number of the download", examples=[42])],
+    repo: Annotated[FetchRepository, Depends(_repo)],
+) -> FetchOut:
     fetch = await repo.get(fetch_id)
     if fetch is None:
         raise AppError(404, "Not Found", f"fetch {fetch_id} does not exist")
@@ -153,22 +218,42 @@ class BackfillRequest(BaseModel):
 
 
 class BackfillOut(BaseModel):
-    id: int
-    state: BackfillState
-    period_from: str
-    period_to: str
-    municipalities: int
-    skip_published: bool
-    total: int = Field(description="Municipality-months in the job")
-    done: int = Field(description="Processed so far, including skipped")
-    progress: float = Field(description="done / total, 0..1")
-    counts: dict[str, int] = Field(description="Results by fetch status, plus `skipped`")
-    current: str | None = Field(description="Month being fetched, `obcina/period`")
-    failures: list[dict[str, str]]
-    error: str | None
-    started_at: datetime
-    finished_at: datetime | None
-    eta_seconds: float | None = Field(description="Rough remaining time at the current pace")
+    id: int = Field(description="Number of the backfill since the service started", examples=[2])
+    state: BackfillState = Field(
+        description="`failed` means aborted, e.g. UJP was unavailable for too long",
+        examples=["running"],
+    )
+    paused: bool = Field(
+        description="Running, but waiting because downloads are switched off", examples=[False]
+    )
+    period_from: str = Field(description="First month", examples=["2017-01"])
+    period_to: str = Field(description="Last month (inclusive)", examples=["2026-11"])
+    municipalities: int = Field(description="Number of municipalities", examples=[212])
+    skip_published: bool = Field(description="Skips months already published", examples=[True])
+    total: int = Field(description="Municipality-months in the job", examples=[25228])
+    done: int = Field(description="Processed so far, including skipped", examples=[4026])
+    progress: float = Field(description="done / total, 0..1", examples=[0.1596])
+    counts: dict[str, int] = Field(
+        description="Results by fetch status, plus `skipped`",
+        examples=[{"published": 4020, "not_found": 5, "failed": 1}],
+    )
+    current: str | None = Field(
+        description="Month being fetched, `obcina/period`", examples=["212/2018-07"]
+    )
+    failures: list[dict[str, str]] = Field(
+        description="The first 200 failed months with the reason",
+        examples=[[{"obcina": "061", "period": "2018-03", "error": "ReadTimeout: "}]],
+    )
+    error: str | None = Field(description="Why the whole job was aborted", examples=[None])
+    started_at: datetime = Field(
+        description="Start of the job, UTC", examples=["2026-12-22T13:18:50.819802Z"]
+    )
+    finished_at: datetime | None = Field(
+        description="End of the job, UTC; null while it runs", examples=[None]
+    )
+    eta_seconds: float | None = Field(
+        description="Rough remaining time at the current pace", examples=[23439]
+    )
 
     @classmethod
     def of(cls, j: BackfillJob) -> BackfillOut:
@@ -179,6 +264,7 @@ class BackfillOut(BaseModel):
         return cls(
             id=j.id,
             state=j.state,
+            paused=j.paused,
             period_from=j.period_from,
             period_to=j.period_to,
             municipalities=len(j.obcine),
@@ -206,7 +292,11 @@ class BackfillOut(BaseModel):
         "respecting the UJP rate limit. Already published months are skipped, so starting the "
         "same backfill again resumes it. Only one backfill runs at a time."
     ),
-    responses=problem_responses(409, 422),
+    responses=problem_responses(
+        (409, "Backfill Running", "backfill 2 is still running"),
+        (422, "Invalid Range", "period_from must not be after period_to"),
+        (422, "Unknown Municipality", "unknown SURS codes: 998, 999"),
+    ),
 )
 async def start_backfill(
     body: BackfillRequest,
@@ -234,10 +324,10 @@ async def list_backfills(backfill: Annotated[Backfill, Depends(_backfill)]) -> l
     "/{job_id}",
     response_model=BackfillOut,
     summary="Backfill progress",
-    responses=problem_responses(404),
+    responses=problem_responses(_BACKFILL_NOT_FOUND),
 )
 async def get_backfill(
-    job_id: int, backfill: Annotated[Backfill, Depends(_backfill)]
+    job_id: _BackfillId, backfill: Annotated[Backfill, Depends(_backfill)]
 ) -> BackfillOut:
     if (job := backfill.get(job_id)) is None:
         raise AppError(404, "Not Found", f"backfill {job_id} does not exist")
@@ -248,10 +338,10 @@ async def get_backfill(
     "/{job_id}",
     response_model=BackfillOut,
     summary="Stop a backfill",
-    responses=problem_responses(404),
+    responses=problem_responses(_BACKFILL_NOT_FOUND),
 )
 async def cancel_backfill(
-    job_id: int, backfill: Annotated[Backfill, Depends(_backfill)]
+    job_id: _BackfillId, backfill: Annotated[Backfill, Depends(_backfill)]
 ) -> BackfillOut:
     if (job := await backfill.cancel(job_id)) is None:
         raise AppError(404, "Not Found", f"backfill {job_id} does not exist")
@@ -263,7 +353,7 @@ async def cancel_backfill(
 
 class MunicipalityOut(BaseModel):
     sifra: str = Field(description="SURS code", examples=["061"])
-    naziv: str = Field(examples=["Ljubljana"])
+    naziv: str = Field(description="Name", examples=["Ljubljana"])
     davcna: str = Field(description="Tax number used by UJP", examples=["67593321"])
 
 

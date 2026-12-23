@@ -1,0 +1,225 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "logs",
+      "folder": "Poraba občin",
+      "interval": "30s",
+      "rules": [
+        {
+          "uid": "poraba-handler-failed",
+          "title": "Event handler failed",
+          "condition": "limit",
+          "data": [
+            {
+              "refId": "count",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "loki",
+              "model": {
+                "refId": "count",
+                "expr": "sum by (service) (count_over_time({project=\"poraba-obcin\", service!~\"loki|alloy|grafana|prometheus\"} | json | event=~\"event.handler_failed|event.rejected|event.invalid\" [300s]))",
+                "queryType": "instant"
+              }
+            },
+            {
+              "refId": "limit",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "limit",
+                "type": "threshold",
+                "expression": "count",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "{{ $labels.service }} could not process an event",
+            "description": "`event.handler_failed` is retried, at most a minute apart, until it succeeds, so it needs no action once the cause is gone. `event.rejected` (broken file) and `event.invalid` are not retried: fix the cause, then send the month again with POST /api/v1/fetches/resend of tzijz-ingest. The log line has the error."
+          }
+        },
+        {
+          "uid": "poraba-breaker-open",
+          "title": "Circuit breaker opened",
+          "condition": "limit",
+          "data": [
+            {
+              "refId": "count",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "loki",
+              "model": {
+                "refId": "count",
+                "expr": "sum by (service, breaker) (count_over_time({project=\"poraba-obcin\", service!~\"loki|alloy|grafana|prometheus\"} | json | event=\"circuit_breaker.state_changed\" | state=\"OPEN\" [300s]))",
+                "queryType": "instant"
+              }
+            },
+            {
+              "refId": "limit",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "limit",
+                "type": "threshold",
+                "expression": "count",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "summary": "{{ $labels.service }} stopped calling {{ $labels.breaker }}",
+            "description": "The dependency failed several times in a row. Calls fail fast until a trial call succeeds. The alert ends five minutes after the breaker last opened."
+          }
+        },
+        {
+          "uid": "poraba-error-spike",
+          "title": "Error spike",
+          "condition": "limit",
+          "data": [
+            {
+              "refId": "count",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "loki",
+              "model": {
+                "refId": "count",
+                "expr": "sum by (service) (count_over_time({project=\"poraba-obcin\", service!~\"loki|alloy|grafana|prometheus\"} | json | level=~\"error|critical\" [300s]))",
+                "queryType": "instant"
+              }
+            },
+            {
+              "refId": "limit",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "limit",
+                "type": "threshold",
+                "expression": "count",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        5
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "0s",
+          "noDataState": "OK",
+          "execErrState": "KeepLast",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "summary": "{{ $labels.service }} logged more than 5 errors in 5 minutes",
+            "description": "Look at the panel with warnings and errors on the dashboard \"Services overview\"."
+          }
+        },
+        {
+          "uid": "poraba-no-logs",
+          "title": "No logs collected",
+          "condition": "limit",
+          "data": [
+            {
+              "refId": "count",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "loki",
+              "model": {
+                "refId": "count",
+                "expr": "sum (count_over_time({project=\"poraba-obcin\"} [300s]))",
+                "queryType": "instant"
+              }
+            },
+            {
+              "refId": "limit",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "limit",
+                "type": "threshold",
+                "expression": "count",
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "type": "lt",
+                      "params": [
+                        1
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "for": "2m",
+          "noDataState": "Alerting",
+          "execErrState": "Alerting",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "summary": "No logs arrived in the last 5 minutes",
+            "description": "Loki or Alloy is down, so the other log alerts cannot fire either."
+          }
+        }
+      ]
+    }
+  ]
+}

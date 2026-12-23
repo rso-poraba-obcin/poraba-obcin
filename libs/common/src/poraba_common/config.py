@@ -7,9 +7,9 @@ Sources, highest priority first:
   4. YAML file at $CONFIG_FILE (Kubernetes ConfigMap mounted as a file)
   5. defaults declared on the settings class
 
-A remote config server (Azure App Configuration) is planned as an additional
-source for fields marked `dynamic=True`. Those can change at runtime without a
-redeploy; everything else is read once at startup.
+Fields marked `dynamic=True` can also change while the service runs: for those the
+config server (a NATS key-value bucket, see `poraba_common.dynamic`) wins over all of
+the above. Everything else is read once at startup.
 
 Every field must have a `description`. `poraba-config-docs` turns them into the
 parameter table in docs/configuration.md.

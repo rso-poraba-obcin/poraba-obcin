@@ -28,6 +28,10 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+class DownloadsPaused(Exception):
+    """The feature switch `ujp_downloads_enabled` is off."""
+
+
 class FetchMonth:
     """Download one (municipality, month) file and publish it if it is new or changed.
 
@@ -37,11 +41,23 @@ class FetchMonth:
     """
 
     def __init__(
-        self, source: PaymentSource, store: RawStore, repo: FetchRepository, events: EventPublisher
+        self,
+        source: PaymentSource,
+        store: RawStore,
+        repo: FetchRepository,
+        events: EventPublisher,
+        *,
+        enabled: asyncio.Event | None = None,
     ) -> None:
         self.source, self.store, self.repo, self.events = source, store, repo, events
+        if enabled is None:
+            enabled = asyncio.Event()
+            enabled.set()
+        self.enabled = enabled  # the feature switch: set = downloads allowed
 
     async def __call__(self, key: MonthKey) -> Fetch:
+        if not self.enabled.is_set():
+            raise DownloadsPaused("UJP downloads are switched off (ujp_downloads_enabled)")
         fetch = await self.repo.add(
             Fetch(None, key, FetchStatus.RUNNING, self.source.url_for(key), started_at=_now())
         )
@@ -62,19 +78,34 @@ class FetchMonth:
         await self.store.put(fetch.blob_path, raw.data)
         await self._finish(fetch, FetchStatus.STORED)
 
+        await self._publish(fetch)
+        return await self._finish(fetch, FetchStatus.PUBLISHED)
+
+    async def resend(self, key: MonthKey) -> Fetch | None:
+        """Announce the latest file of the month again, without downloading it.
+
+        For an event that processing rejected or never got: downloading again would only give
+        `unchanged`. It is a new event, so it is processed even if the first one was too.
+        """
+        fetch = await self.repo.last_published(key)
+        if fetch is not None:
+            await self._publish(fetch)
+            log.info("fetch.resent", fetch=fetch.id, obcina=key.obcina, period=key.period)
+        return fetch
+
+    async def _publish(self, fetch: Fetch) -> None:
         await self.events.month_fetched(
-            key,
+            fetch.key,
             MonthFetched(
-                obcina=key.obcina,
-                period=key.period,
+                obcina=fetch.key.obcina,
+                period=fetch.key.period,
                 blob_path=fetch.blob_path,
-                sha256=raw.sha256,
-                size_bytes=len(raw.data),
-                source_url=raw.source_url,
+                sha256=fetch.sha256,
+                size_bytes=fetch.size_bytes,
+                source_url=fetch.source_url,
                 fetched_at=fetch.started_at,
             ),
         )
-        return await self._finish(fetch, FetchStatus.PUBLISHED)
 
     async def _finish(self, fetch: Fetch, status: FetchStatus, **changes) -> Fetch:
         fetch.status = status
@@ -128,6 +159,7 @@ class BackfillJob:
     skip_published: bool
     started_at: datetime
     state: BackfillState = BackfillState.RUNNING
+    paused: bool = False  # running, but downloads are switched off
     total: int = 0
     done: int = 0
     counts: Counter[str] = field(default_factory=Counter)
@@ -144,8 +176,9 @@ class Backfill:
     complete first. Politeness comes from the UJP adapter's rate limiter. Months that
     are already published are skipped unless `skip_published=False`, so a stopped or
     crashed backfill is resumed by simply starting it again. While the UJP circuit
-    breaker is open the job waits instead of burning through the list. Job state is
-    kept in memory; the durable record is the fetch log.
+    breaker is open the job waits instead of burning through the list, and while
+    downloads are switched off it pauses for as long as it takes. Job state is kept in
+    memory; the durable record is the fetch log.
     """
 
     MAX_FAILURES_KEPT = 200
@@ -261,6 +294,15 @@ class Backfill:
                 counts=dict(job.counts),
             )
 
+    async def _wait_until_enabled(self, job: BackfillJob) -> None:
+        job.paused = True
+        log.info("backfill.paused", job=job.id, month=job.current)
+        try:
+            await self.fetch_month.enabled.wait()
+        finally:
+            job.paused = False
+        log.info("backfill.resumed", job=job.id, month=job.current)
+
     async def _fetch_one(self, job: BackfillJob, key: MonthKey) -> None:
         waits = 0
         while True:
@@ -269,6 +311,9 @@ class Backfill:
                     fetch = await self.fetch_month(key)
                     job.counts[fetch.status.value] += 1
                     return
+                except DownloadsPaused:
+                    await self._wait_until_enabled(job)
+                    continue
                 except CircuitOpenError:
                     waits += 1
                     if waits > self.max_breaker_waits:
