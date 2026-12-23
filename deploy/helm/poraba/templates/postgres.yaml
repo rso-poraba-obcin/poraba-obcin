@@ -29,6 +29,7 @@ spec:
       labels:
         {{- include "poraba.labels" $ctx | nindent 8 }}
     spec:
+      priorityClassName: {{ .Release.Namespace }}-data
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
