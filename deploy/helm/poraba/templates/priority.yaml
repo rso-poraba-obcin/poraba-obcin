@@ -1,0 +1,13 @@
+{{- /*
+Postgres and NATS can only run in the zone of their disk. After a cluster start the other pods may
+already have filled that node; with a higher priority Kubernetes moves some of them away.
+*/ -}}
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  # Not in a namespace, so the name must differ between installations.
+  name: {{ .Release.Namespace }}-data
+  labels:
+    {{- include "poraba.labels" (dict "root" $ "name" "priority") | nindent 4 }}
+value: 1000   # the other pods have 0
+description: Pods with a disk that is bound to one zone.
