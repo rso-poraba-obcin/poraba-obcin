@@ -92,8 +92,12 @@ spec:
           ports:
             - name: http
               containerPort: 8000
-          # Startup: time to connect to NATS and blob storage. Liveness: the process answers.
-          # Readiness: database, NATS and blob storage answer too, otherwise no traffic.
+          # Rolling update: keep answering while the cluster stops routing requests to this pod.
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
+          # Startup: time to start. Liveness: the process answers. Readiness: the dependencies
+          # that requests need answer too, otherwise no traffic.
           startupProbe:
             httpGet: { path: /health/live, port: http }
             periodSeconds: 2

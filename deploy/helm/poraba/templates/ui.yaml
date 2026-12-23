@@ -46,6 +46,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # Rolling update: keep answering while the cluster stops routing requests to this pod.
+          lifecycle:
+            preStop:
+              exec: { command: [sleep, "5"] }
           # Does not depend on the backend: without it the app shows "data not available".
           livenessProbe:
             httpGet: { path: /healthz, port: http }
