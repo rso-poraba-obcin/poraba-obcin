@@ -45,4 +45,4 @@ if ($LASTEXITCODE -ne 0) { throw 'copying blobs failed' }
 # Services may hold caches or prepared state from the empty database.
 kubectl rollout restart deployment -n $ns
 kubectl rollout status deployment -n $ns --timeout 3m
-Write-Host 'Done: http://localhost:8090'
+Write-Host 'Done: https://localhost:8443'

@@ -416,6 +416,39 @@ def services() -> dict:
         7,
     )
 
+    b.row("API gateway (Kubernetes only)")
+    b.add(
+        ts(
+            "Requests / s by service",
+            [
+                prom(
+                    "sum by (exported_service) (rate(label_replace(traefik_service_requests_total, "
+                    '"exported_service", "$1", "service", "(.*)@.*")[$__rate_interval:]))',
+                    "{{exported_service}}",
+                )
+            ],
+            unit="reqps",
+        ),
+        12,
+        7,
+    )
+    b.add(
+        ts(
+            "Requests stopped by the gateway / s",
+            [
+                prom(
+                    'sum by (code) (rate(traefik_entrypoint_requests_total{code=~"401|429|502|504"}'
+                    "[$__rate_interval]))",
+                    "{{code}}",
+                )
+            ],
+            unit="reqps",
+            desc="401: wrong or no password. 429: over the rate limit. 502, 504: the service does not answer.",
+        ),
+        12,
+        7,
+    )
+
     b.row("Events (NATS JetStream)")
     b.add(
         ts(

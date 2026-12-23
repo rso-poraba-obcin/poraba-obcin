@@ -5,7 +5,7 @@ Helm chart `deploy/helm/poraba` namesti vse štiri storitve (tzijz-ingest, proce
 | Datoteka | Namen |
 |---|---|
 | `values.yaml` | skupne privzete vrednosti |
-| `values-dev.yaml` | lokalni Kubernetes: slike iz `docker compose build`, Azurite, lokalna gesla, vrata 8090 |
+| `values-dev.yaml` | lokalni Kubernetes: slike iz `docker compose build`, Azurite, lokalna gesla, vrata 8443 (HTTPS) in 8090 (preusmeritev) |
 | `values-prod.yaml` | AKS: slike iz registra, zunanji Secret, po dve repliki za analytics-api in ui |
 
 ## Lokalno (Docker Desktop)
@@ -19,7 +19,7 @@ helm upgrade --install poraba deploy/helm/poraba -f deploy/helm/poraba/values-de
 kubectl get pods -n poraba
 ```
 
-Aplikacija je na http://localhost:8090. Baza je ob prvi namestitvi prazna. Podatke iz docker compose (vse vrstice storitvenih baz in vse blobe iz Azurita) preneseš z:
+Aplikacija je na https://localhost:8443 (certifikat je samopodpisan, zato brskalnik opozori). Vhod je opisan v [gateway.md](gateway.md). Baza je ob prvi namestitvi prazna. Podatke iz docker compose (vse vrstice storitvenih baz in vse blobe iz Azurita) preneseš z:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/copy-compose-to-k8s.ps1
@@ -53,6 +53,8 @@ kubectl create secret generic poraba-secrets -n poraba `
   --from-literal=grafana-admin-password=...
 helm upgrade --install poraba deploy/helm/poraba -f deploy/helm/poraba/values-prod.yaml -n poraba --set image.tag=<git sha> --wait
 ```
+
+Pred namestitvijo dodaj še gesli za gateway: [gateway.md](gateway.md#aks-enkratna-priprava).
 
 ## Samodejna namestitev (GitHub Actions)
 
@@ -118,12 +120,12 @@ Nato v GitHubu znova poženi neuspeli job.
 
 Isti sklad kot v docker compose, del istega charta (`templates/monitoring.yaml`). Vklopi ga `monitoring.enabled` (vklopljen v `values-dev.yaml` in `values-prod.yaml`).
 
-Grafana nima svojega javnega naslova: nginx v storitvi `ui` jo posreduje na poti `/monitoring/`.
+Grafana nima svojega javnega naslova: gateway jo posreduje na poti `/monitoring/`.
 
 | Okolje | Naslov | Prijava |
 |---|---|---|
-| lokalno | http://localhost:8090/monitoring/ | brez |
-| AKS | http://&lt;EXTERNAL-IP storitve ui&gt;/monitoring/ | `admin` in geslo iz Secreta |
+| lokalno | https://localhost:8443/monitoring/ | brez |
+| AKS | https://poraba-obcin.austriaeast.cloudapp.azure.com/monitoring/ | `admin` in geslo iz Secreta |
 
 Na AKS Secret potrebuje še ključ `grafana-admin-password`. Geslo prebereš z:
 
@@ -156,7 +158,7 @@ Preizkus v ločenem imenskem prostoru, z nedosegljivim naslovom namesto UJP. Pra
 ```powershell
 helm upgrade --install poraba deploy/helm/poraba -f deploy/helm/poraba/values-dev.yaml --kube-context docker-desktop `
   -n poraba-alerttest --create-namespace --wait --timeout 5m `
-  --set ui.service.type=ClusterIP --set services.tzijz-ingest.config.ujp_base_url=http://ujp-down.invalid
+  --set gateway.enabled=false --set ui.service.type=ClusterIP --set services.tzijz-ingest.config.ujp_base_url=http://ujp-down.invalid
 
 # Dva okna: Grafana na http://localhost:3999/monitoring/ in API storitve tzijz-ingest
 kubectl --context docker-desktop -n poraba-alerttest port-forward deploy/grafana 3999:3000
@@ -176,7 +178,7 @@ kubectl --context docker-desktop delete namespace poraba-alerttest
 - **Migracije**: init container `migrate` pred vsakim zagonom požene `alembic upgrade head` in se ponavlja, dokler baza ni dosegljiva.
 - **Health checks**: `startupProbe` in `livenessProbe` kličeta `/health/live`, `readinessProbe` pa `/health/ready`. Pod, ki ne doseže nujne odvisnosti, ne dobiva prometa. Kaj je nujno in kaj deluje ob izpadih, je v [odpornost.md](odpornost.md).
 - **Baza na storitev**: en strežnik Postgres, vsaka storitev ima svojo bazo in vlogo.
-- **Dostop od zunaj**: javna je samo storitev `ui`; nginx posreduje `/api`. Ostale storitve so dosegljive le znotraj gruče.
+- **Dostop od zunaj**: javen je samo gateway, glej [gateway.md](gateway.md). Ostale storitve so dosegljive le znotraj gruče.
 - **Varnost podov**: brez roota, brez dodatnih pravic (capabilities) in brez žetona za Kubernetes API.
 
 ## Spreminjanje nastavitev med delovanjem

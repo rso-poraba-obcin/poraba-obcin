@@ -1,4 +1,8 @@
 {{ .Chart.Name }} ({{ .Values.environment }}) is installed in namespace {{ .Release.Namespace }}.
 
 Pods:  kubectl get pods -n {{ .Release.Namespace }}
+{{- if .Values.gateway.enabled }}
+App:   https://{{ .Values.gateway.host | default "localhost" }}{{ if ne (int .Values.gateway.service.httpsPort) 443 }}:{{ .Values.gateway.service.httpsPort }}{{ end }}
+{{- else }}
 App:   kubectl get service ui -n {{ .Release.Namespace }}   (EXTERNAL-IP, port {{ .Values.ui.service.port }})
+{{- end }}

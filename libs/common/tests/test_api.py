@@ -77,6 +77,18 @@ def test_service_stays_ready_without_an_optional_dependency():
     assert r.json()["checks"]["nats"]["status"] == "down"
 
 
+def test_docs_use_the_public_prefix_of_the_gateway_only_when_there_is_one():
+    app, _ = _app()
+    behind_gateway = {"X-Forwarded-Prefix": "/admin/test"}
+    with TestClient(app) as c:
+        assert "'/admin/test/openapi.json'" in c.get("/docs", headers=behind_gateway).text
+        spec = c.get("/openapi.json", headers=behind_gateway).json()
+        assert {"url": "/admin/test"} in spec["servers"]
+        assert c.get("/health/live", headers=behind_gateway).status_code == 200
+        assert "'/openapi.json'" in c.get("/docs").text
+        assert "servers" not in c.get("/openapi.json").json()
+
+
 def test_metrics_record_route_template():
     app, _ = _app()
     with TestClient(app) as c:

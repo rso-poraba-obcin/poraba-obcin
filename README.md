@@ -89,6 +89,10 @@ docker run --rm --entrypoint sh poraba/processing:local -c \
   "uv pip install -q pytest pytest-asyncio && cd /src && pytest -q -o asyncio_mode=auto --import-mode=importlib libs/common/tests services/processing/tests"
 ```
 
+### Javni vhod
+
+Na Kubernetesu je pred storitvami API gateway (Traefik): poti, HTTPS, gesla za administracijo in omejitev hitrosti. Opis in demo: [docs/gateway.md](docs/gateway.md).
+
 ### Izpadi in obremenitev
 
 - [docs/odpornost.md](docs/odpornost.md): kaj deluje ob izpadu posameznega dela in demo `scripts/demo-outage.ps1`.

@@ -21,7 +21,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_client import make_asgi_app
 from pydantic import BaseModel, Field
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from poraba_common import context, openapi
 from poraba_common.config import ServiceSettings
@@ -140,10 +142,24 @@ def create_app(
         return config.describe()
 
     app.mount("/metrics", make_asgi_app())
+    app.add_middleware(PublicPrefix)
     _install_middleware(app, settings.service_name)
     _install_error_handlers(app)
     openapi.install(app)
     return app, health
+
+
+class PublicPrefix:
+    """Behind the gateway a service is reached under a prefix, e.g. /admin/processing. The
+    gateway removes it and names it in a header; /docs needs it to find /openapi.json."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and (prefix := Headers(scope=scope).get("x-forwarded-prefix")):
+            scope = {**scope, "root_path": prefix.rstrip("/")}
+        await self.app(scope, receive, send)
 
 
 def _install_middleware(app: FastAPI, service: str) -> None:
