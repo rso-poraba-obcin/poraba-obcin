@@ -11,7 +11,9 @@ def _app():
     app, health = create_app(settings, title="t", description="d")
     router = APIRouter(prefix="/api/v1")
 
-    @router.get("/items/{item_id}", responses=problem_responses(404))
+    @router.get(
+        "/items/{item_id}", responses=problem_responses((404, "Not Found", "item 7 does not exist"))
+    )
     async def get_item(item_id: int):
         raise AppError(404, "Not Found", f"item {item_id} does not exist")
 
@@ -55,6 +57,24 @@ def test_readiness_reports_failed_dependency():
     assert r.status_code == 503
     assert r.json()["checks"]["database"]["error"] == "db unreachable"
     assert r.json()["checks"]["nats"]["status"] == "up"
+
+
+def test_service_stays_ready_without_an_optional_dependency():
+    app, health = _app()
+
+    async def ok():
+        return None
+
+    async def broken():
+        raise RuntimeError("not connected to NATS")
+
+    health.register("database", ok)
+    health.register("nats", broken, critical=False)
+    with TestClient(app) as c:
+        r = c.get("/health/ready")
+    assert r.status_code == 200
+    assert r.json()["status"] == "degraded"
+    assert r.json()["checks"]["nats"]["status"] == "down"
 
 
 def test_metrics_record_route_template():

@@ -19,6 +19,7 @@ from poraba_common.events import (
 )
 from poraba_common.events.tzijz import month_stream_id
 from poraba_common.logs import get_logger
+from poraba_common.messaging import PermanentError
 from processing.domain import ConcurrencyError, MonthStatus, StoredEvent
 from processing.metrics import MONTH_DURATION, PAYMENTS, PAYMENTS_EUR
 from processing.parsing import parse_payments
@@ -91,7 +92,10 @@ class ProcessMonth:
         started = time.perf_counter()
         stream_id = month_stream_id(obcina, period)
         data = await self.raw.get(blob_path)
-        items = await asyncio.to_thread(_parse, data)
+        try:
+            items = await asyncio.to_thread(_parse, data)
+        except Exception as exc:  # same bytes, same result: trying again cannot help
+            raise PermanentError(f"{blob_path}: {type(exc).__name__}: {exc}") from exc
         summary = summarize(obcina, period, sha256, items)
 
         envelopes: list[Envelope] = []

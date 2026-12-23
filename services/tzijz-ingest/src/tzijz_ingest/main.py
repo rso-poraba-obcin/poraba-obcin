@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -29,7 +30,20 @@ async def lifespan(app: FastAPI):
     municipalities = load_municipalities()
     ujp = UjpSource(settings, municipalities)
 
+    config = app.state.config
+    downloads_enabled = asyncio.Event()
+
+    def switch_downloads(is_on: bool) -> None:
+        if is_on:
+            downloads_enabled.set()
+        else:
+            downloads_enabled.clear()
+
+    switch_downloads(settings.ujp_downloads_enabled)
+    config.on_change("ujp_downloads_enabled", switch_downloads)
+    config.on_change("ujp_min_interval_seconds", ujp.limiter.set_min_interval)
     await bus.connect()
+    await config.start(bus.js)
     await blob.ensure_container()
 
     health.register("database", db.check)
@@ -38,7 +52,13 @@ async def lifespan(app: FastAPI):
 
     repo = SqlFetchRepository(db)
     app.state.fetch_repo = repo
-    fetch_month = FetchMonth(ujp, blob, repo, NatsEventPublisher(bus))
+    fetch_month = FetchMonth(
+        ujp,
+        blob,
+        repo,
+        NatsEventPublisher(bus),
+        enabled=downloads_enabled,
+    )
     backfill = Backfill(fetch_month, repo, breaker_wait_seconds=settings.ujp_breaker_reset_seconds)
     app.state.municipalities = municipalities
     app.state.fetch_month = fetch_month
@@ -47,6 +67,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await backfill.close()
+        await config.close()
         await bus.close()
         await ujp.close()
         await blob.close()

@@ -7,7 +7,13 @@ import pytest
 from poraba_common.reference import default as municipalities
 from poraba_common.resilience import CircuitOpenError
 from tzijz_ingest.adapters.ujp import UjpSource
-from tzijz_ingest.application import Backfill, BackfillState, FetchMonth, months_between
+from tzijz_ingest.application import (
+    Backfill,
+    BackfillState,
+    DownloadsPaused,
+    FetchMonth,
+    months_between,
+)
 from tzijz_ingest.config import Settings
 from tzijz_ingest.domain import Fetch, FetchStatus, MonthKey, RawFile, content_sha256
 from tzijz_ingest.ports import SourceNotFound
@@ -113,6 +119,17 @@ async def test_publish_failure_leaves_stored_and_retries_next_time():
     assert repo.rows[1].status is FetchStatus.STORED
     events.fail = False
     assert (await uc(KEY)).status is FetchStatus.PUBLISHED
+
+
+async def test_resend_announces_the_latest_file_without_downloading():
+    uc, _store, _repo, events = _uc(b"v1")
+    assert await uc.resend(KEY) is None  # nothing published yet
+    await uc(KEY)
+    uc.source.data = b"v2"
+    latest = await uc(KEY)
+    uc.source.data = None  # a download would now fail
+    assert (await uc.resend(KEY)).id == latest.id
+    assert events.published[-1] == events.published[-2]
 
 
 def test_month_key_validation():
@@ -231,3 +248,39 @@ async def test_only_one_backfill_at_a_time():
         bf.start("2016-01", "2016-01", ["061"])
     await bf.cancel(first.id)
     assert bf.get(first.id).state is BackfillState.CANCELLED
+
+
+# --------------------------------------------------------------------------- feature switch
+
+
+async def test_single_download_is_rejected_while_switched_off():
+    repo = FakeRepo()
+    uc = FetchMonth(FakeSource(b"x"), FakeStore(), repo, FakeEvents(), enabled=asyncio.Event())
+    with pytest.raises(DownloadsPaused):
+        await uc(KEY)
+    assert not repo.rows  # nothing was started
+
+
+async def test_backfill_pauses_while_switched_off_and_continues():
+    enabled = asyncio.Event()
+    repo = FakeRepo()
+    uc = FetchMonth(FakeSource(b"x"), FakeStore(), repo, FakeEvents(), enabled=enabled)
+    bf = Backfill(uc, repo, breaker_wait_seconds=0.01)
+    job = bf.start("2016-01", "2016-03", ["061"])
+    await asyncio.sleep(0.05)
+    assert (job.state, job.paused, job.done) == (BackfillState.RUNNING, True, 0)
+
+    enabled.set()
+    await _wait(bf, job.id)
+    assert (job.state, job.paused, job.counts["published"]) == (BackfillState.FINISHED, False, 3)
+    assert not job.failures
+
+
+async def test_paused_backfill_can_be_cancelled():
+    repo = FakeRepo()
+    uc = FetchMonth(FakeSource(b"x"), FakeStore(), repo, FakeEvents(), enabled=asyncio.Event())
+    bf = Backfill(uc, repo, breaker_wait_seconds=0.01)
+    job = bf.start("2016-01", "2016-01", ["061"])
+    await asyncio.sleep(0.03)
+    await bf.cancel(job.id)
+    assert (job.state, job.paused) == (BackfillState.CANCELLED, False)

@@ -141,6 +141,10 @@ class RateLimiter:
         self._next = 0.0
         self._lock = asyncio.Lock()
 
+    def set_min_interval(self, min_interval: float) -> None:
+        """Change the pause at runtime; it applies from the next call on."""
+        self.min_interval = min_interval
+
     async def wait(self) -> None:
         if self.min_interval <= 0:
             return

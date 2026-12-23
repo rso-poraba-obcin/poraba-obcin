@@ -1,0 +1,29 @@
+# Overrides for scripts/demo-outage.ps1: a second, isolated copy of the application next to the
+# normal one. Own volumes, other ports, no monitoring, and synthetic files from mock-ujp instead
+# of the real UJP. Started as its own project, never together with the normal one:
+#
+#   docker compose -p poraba-demo -f docker-compose.yml -f deploy/compose/demo.yml up -d
+
+services:
+  tzijz-ingest:
+    ports: !override ["18001:8000"]
+    environment:   # wins over .env, which points to the real UJP
+      UJP_BASE_URL: http://mock-ujp
+      UJP_URL_TEMPLATE: "{base}/{obcina}/{period}.xlsx"
+      UJP_MIN_INTERVAL_SECONDS: "0"
+  processing:
+    ports: !override ["18002:8000"]
+  analytics-api:
+    ports: !override ["18003:8000"]
+    environment:
+      RESPONSE_CACHE_SECONDS: "0"   # every answer comes from the database, not from memory
+  ui:
+    ports: !override ["18080:8080"]
+  postgres:
+    ports: !reset []
+  nats:
+    ports: !override ["18222:8222"]
+  azurite:
+    ports: !reset []
+  mock-ujp:
+    ports: !reset []

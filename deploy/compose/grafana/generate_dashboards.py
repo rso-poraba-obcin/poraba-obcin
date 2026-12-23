@@ -205,6 +205,28 @@ def logs(title, expr, desc=""):
     }
 
 
+def alert_list(title, desc=""):
+    """The alerts of generate_alerts.py that are firing or about to."""
+    return {
+        "type": "alertlist",
+        "title": title,
+        "description": desc,
+        "options": {
+            "viewMode": "list",
+            "groupMode": "default",
+            "sortOrder": 3,  # newest first
+            "maxItems": 20,
+            "stateFilter": {
+                "firing": True,
+                "pending": True,
+                "error": True,
+                "noData": False,
+                "normal": False,
+            },
+        },
+    }
+
+
 def value_map(pairs):
     return [
         {
@@ -343,6 +365,7 @@ def services() -> dict:
         6,
         4,
     )
+    b.add(alert_list("Alerts", "Alerts on log patterns. Empty when nothing is wrong."), 24, 7)
 
     b.row("HTTP")
     b.add(
@@ -375,6 +398,22 @@ def services() -> dict:
         ),
         12,
         8,
+    )
+
+    b.add(
+        ts(
+            "Response cache of analytics-api",
+            [
+                prom(
+                    "sum by (result) (rate(response_cache_lookups_total[$__rate_interval]))",
+                    "{{result}}",
+                )
+            ],
+            unit="reqps",
+            desc="hit: answered from memory. miss: built from the database, e.g. after new data arrived.",
+        ),
+        24,
+        7,
     )
 
     b.row("Events (NATS JetStream)")

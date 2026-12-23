@@ -138,11 +138,63 @@ $b64 = kubectl get secret poraba-secrets -n poraba -o jsonpath='{.data.grafana-a
 
 Nadzorne plošče so koda: urejaš `deploy/compose/grafana/generate_dashboards.py`, ki JSON zapiše za compose in v chart (`files/grafana/dashboards`). Podatki Prometheusa in Lokija so v `emptyDir`, zato ob ponovni namestitvi poda izginejo.
 
+### Opozorila iz dnevnikov
+
+Grafana vsakih 30 sekund v Lokiju prešteje vzorce iz zadnjih 5 minut. Sprožena opozorila so v Grafani pod *Alerting* in na plošči *Services overview*. Obvestil po e-pošti ali v klepet ni.
+
+| Opozorilo | Sproži se, ko |
+|---|---|
+| Event handler failed | storitev ne more obdelati dogodka: ponavlja se (`event.handler_failed`) ali je zavrnjen (`event.rejected`, `event.invalid`) |
+| Circuit breaker opened | se odpre circuit breaker, npr. ker UJP ne odgovarja |
+| Error spike | ena storitev zapiše več kot 5 napak |
+| No logs collected | 5 minut ni nobenega dnevnika ali Loki ne odgovarja, oboje vsaj 2 minuti |
+
+Pravila so koda, enaka za compose in chart: urejaš `deploy/compose/grafana/generate_alerts.py`.
+
+Preizkus v ločenem imenskem prostoru, z nedosegljivim naslovom namesto UJP. Pravi UJP in obstoječi podatki ostanejo pri miru:
+
+```powershell
+helm upgrade --install poraba deploy/helm/poraba -f deploy/helm/poraba/values-dev.yaml --kube-context docker-desktop `
+  -n poraba-alerttest --create-namespace --wait --timeout 5m `
+  --set ui.service.type=ClusterIP --set services.tzijz-ingest.config.ujp_base_url=http://ujp-down.invalid
+
+# Dva okna: Grafana na http://localhost:3999/monitoring/ in API storitve tzijz-ingest
+kubectl --context docker-desktop -n poraba-alerttest port-forward deploy/grafana 3999:3000
+kubectl --context docker-desktop -n poraba-alerttest port-forward deploy/tzijz-ingest 8011:8000
+```
+
+Na http://localhost:8011/docs dvakrat poženi `POST /api/v1/fetches`. Drugi klic vrne 503, ker je breaker odprt, opozorilo pa se sproži v manj kot minuti. Na koncu:
+
+```powershell
+kubectl --context docker-desktop delete namespace poraba-alerttest
+```
+
 ## Kako deluje
 
 - **Konfiguracija**: `services.<ime>.config` postane `config.yaml` v ConfigMap; storitev ga prebere prek `CONFIG_FILE`. Sprememba konfiguracije samodejno znova zažene pode.
+- **Spremembe brez ponovnega zagona**: parametri z oznako *Dynamic* v [configuration.md](configuration.md) se berejo tudi iz konfiguracijskega strežnika (NATS key-value, vedro `config`). Glej spodaj.
 - **Migracije**: init container `migrate` pred vsakim zagonom požene `alembic upgrade head` in se ponavlja, dokler baza ni dosegljiva.
-- **Health checks**: `startupProbe` in `livenessProbe` kličeta `/health/live`, `readinessProbe` pa `/health/ready`. Pod, ki ne doseže baze, NATS ali bloba, ne dobiva prometa.
+- **Health checks**: `startupProbe` in `livenessProbe` kličeta `/health/live`, `readinessProbe` pa `/health/ready`. Pod, ki ne doseže nujne odvisnosti, ne dobiva prometa. Kaj je nujno in kaj deluje ob izpadih, je v [odpornost.md](odpornost.md).
 - **Baza na storitev**: en strežnik Postgres, vsaka storitev ima svojo bazo in vlogo.
 - **Dostop od zunaj**: javna je samo storitev `ui`; nginx posreduje `/api`. Ostale storitve so dosegljive le znotraj gruče.
 - **Varnost podov**: brez roota, brez dodatnih pravic (capabilities) in brez žetona za Kubernetes API.
+
+## Spreminjanje nastavitev med delovanjem
+
+Ukaz `poraba-config` je v vsaki storitvi Python. Vrednost preveri, preden jo shrani, storitev pa jo prevzame takoj, brez ponovnega zagona.
+
+```powershell
+$ingest = "-n","poraba","deploy/tzijz-ingest","-c","tzijz-ingest","--"
+kubectl exec @ingest poraba-config set ujp_min_interval_seconds 2     # počasnejši prenos z UJP
+kubectl exec @ingest poraba-config set ujp_downloads_enabled false    # ustavi prenose, backfill počaka
+kubectl exec @ingest poraba-config unset ujp_downloads_enabled        # nazaj na začetno vrednost
+kubectl exec @ingest poraba-config set log_level DEBUG --all          # vse storitve
+kubectl exec @ingest poraba-config list
+```
+
+V docker compose je enako: `docker compose exec tzijz-ingest poraba-config list`.
+
+- Vrednost za eno storitev ima prednost pred `--all`, obe pa pred spremenljivkami okolja in datoteko.
+- Trenutne vrednosti in njihov izvor pokaže `GET /config` vsake storitve. Naslov ni javen, gesla so skrita.
+- Vsaka sprememba je v dnevniku (`config.changed`), zavrnjena vrednost tudi (`config.rejected`).
+- Če NATS ne deluje, storitve obdržijo zadnje vrednosti. Po ponovnem zagonu NATS se sprememba lahko pozna šele čez dobro minuto.

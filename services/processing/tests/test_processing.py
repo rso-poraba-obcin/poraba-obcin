@@ -13,6 +13,7 @@ from poraba_common.events import (
     TransactionsMonthReplaced,
     new_envelope,
 )
+from poraba_common.messaging import PermanentError
 from processing.application import HandleMonthFetched, ProcessMonth
 from processing.classification import Classifier
 from processing.domain import StoredEvent, apply_month_status
@@ -272,3 +273,21 @@ async def test_redelivery_republishes_instead_of_reprocessing():
     assert len(store.events) == 2 and len(blocks) == 1  # nothing processed twice
     (published,) = bus.published
     assert published.event_id == store.events[1].event_id  # same id -> JetStream dedup
+
+
+async def test_broken_file_is_a_permanent_failure_but_unreachable_storage_is_not():
+    handler, store, _ = _handler(FakeBus())
+
+    async def broken_file(_path):
+        return b"not an xlsx file"
+
+    async def storage_down(_path):
+        raise ConnectionError("blob storage unreachable")
+
+    handler.process.raw.get = broken_file
+    with pytest.raises(PermanentError, match="BadZipFile"):
+        await handler(_incoming())
+    handler.process.raw.get = storage_down
+    with pytest.raises(ConnectionError):
+        await handler(_incoming())
+    assert store.events == []
