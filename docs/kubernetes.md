@@ -1,6 +1,6 @@
 # Kubernetes
 
-Helm chart `deploy/helm/poraba` namesti vse štiri storitve (tzijz-ingest, processing, analytics-api, ui), Postgres in NATS.
+Helm chart `deploy/helm/poraba` namesti vse storitve (tzijz-ingest, processing, analytics-api, reference-ingest, ui), Postgres in NATS.
 
 | Datoteka | Namen |
 |---|---|
@@ -25,7 +25,9 @@ Aplikacija je na https://localhost:8443 (certifikat je samopodpisan, zato brskal
 powershell -ExecutionPolicy Bypass -File scripts/copy-compose-to-k8s.ps1
 ```
 
-Teči morata oba, compose in gruča. Kopiranje teče znotraj gruče (`host.docker.internal`), ciljne tabele se pred tem izpraznijo, zato ga lahko poženeš večkrat.
+Teči morata oba, compose in gruča. Kopiranje teče znotraj gruče (`host.docker.internal`), baze in blobi hkrati. Skripta vedno uporabi kontekst `docker-desktop`, zato AKS ne more spremeniti. Ciljne tabele se pred tem izpraznijo, zato ga lahko poženeš večkrat. Baze `reference_ingest` skripta ne kopira: po kopiranju znova zaženi uvoz prejemnikov ([geolokacija.md](geolokacija.md)).
+
+Ko nova različica doda storitev, njeno bazo ustvari Job `postgres-create-databases` pred nadgradnjo (`helm upgrade`).
 
 Slike imajo lokalno vedno oznako `local`, zato Helm po novem `docker compose build` ne vidi spremembe. Pode znova zaženeš z:
 
@@ -104,6 +106,8 @@ V GitHubu:
 ### Postgres ali NATS se ne zažene
 
 Diska sta vezana na eno cono. Po zagonu gruče je lahko vozlišče v tej coni polno ali pa ga v njej ni, zato pod ostane `Pending` in namestitev ne uspe.
+
+Postgres in NATS imata zato višjo prioriteto (`templates/priority.yaml`): če je vozlišče polno, Kubernetes z njega sam umakne druge pode. Če se vseeno ne zaženeta, preveri:
 
 ```powershell
 az aks start -g rso-rg -n rso-cluster      # če je workflow gručo že ustavil

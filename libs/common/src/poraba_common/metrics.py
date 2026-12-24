@@ -3,6 +3,8 @@
 Every service exposes GET /metrics. Common series:
 - http_requests_total{service, method, route, status}
 - http_request_duration_seconds{service, method, route}       (histogram -> latency percentiles)
+- grpc_requests_total{service, method, code}
+- grpc_request_duration_seconds{service, method}
 - events_published_total{service, event_type}
 - events_consumed_total{service, event_type, outcome}
 - event_handling_duration_seconds{service, event_type}
@@ -21,6 +23,13 @@ HTTP_LATENCY = Histogram(
     "HTTP request latency",
     ["service", "method", "route"],
     buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
+)
+GRPC_REQUESTS = Counter("grpc_requests_total", "gRPC calls handled", ["service", "method", "code"])
+GRPC_LATENCY = Histogram(
+    "grpc_request_duration_seconds",
+    "gRPC call latency",
+    ["service", "method"],
+    buckets=(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5),
 )
 EVENTS_PUBLISHED = Counter("events_published_total", "Events published", ["service", "event_type"])
 EVENTS_CONSUMED = Counter(

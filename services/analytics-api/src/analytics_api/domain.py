@@ -43,3 +43,11 @@ class RecipientSpending:
     payments: int
     amount: Decimal
     months: int
+
+
+@dataclass(frozen=True)
+class Location:
+    latitude: float
+    longitude: float
+    source: str  # register or geoapify
+    is_approximate: bool

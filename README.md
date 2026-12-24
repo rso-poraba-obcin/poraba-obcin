@@ -7,12 +7,12 @@ Projekt pri predmetu Računalniške storitve v oblaku (UL FRI, 2026/27).
 ## Mikrostoritve
 
 - **tzijz-ingest**: zajem plačil občin iz UJP TZIJZ
-- **reference-ingest**: volitve, župani, registri podjetij, prebivalstvo
+- **reference-ingest**: lokacije prejemnikov plačil (register naslovov GURS, Geoapify); v načrtu tudi prebivalstvo
 - **processing**: čiščenje podatkov in prepoznavanje dobaviteljev
 - **analytics-api**: agregati in kazalniki za prikaz
 - **UI**: spletna aplikacija z zemljevidom (React)
 
-Delujejo **tzijz-ingest**, **processing**, **analytics-api** in **UI**; **reference-ingest** je v načrtu.
+Delujejo vse. Lokacije iz **reference-ingest** prikazuje zavihek *Prejemniki* na strani občine.
 
 ## Struktura repozitorija
 
@@ -44,6 +44,7 @@ docker compose watch              # (neobvezno) sprotno sinhroniziranje kode in 
 | tzijz-ingest (OpenAPI) | http://localhost:8001/docs |
 | processing (OpenAPI) | http://localhost:8002/docs |
 | analytics-api (OpenAPI) | http://localhost:8003/docs |
+| reference-ingest (OpenAPI) | http://localhost:8004/docs |
 | Grafana (Prometheus + Loki) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | NATS monitoring | http://localhost:8222 |
@@ -96,11 +97,12 @@ Na Kubernetesu je pred storitvami API gateway (Traefik): poti, HTTPS, gesla za a
 ### Izpadi in obremenitev
 
 - [docs/odpornost.md](docs/odpornost.md): kaj deluje ob izpadu posameznega dela in demo `scripts/demo-outage.ps1`.
+- [docs/geolokacija.md](docs/geolokacija.md): kako aplikacija najde lokacije prejemnikov plačil in kako natančno.
 - [docs/obremenitveni-test.md](docs/obremenitveni-test.md): test s k6, ozko grlo in primerjava pred popravkom in po njem.
 
 ### Dokumentacija API
 
-Specifikacije OpenAPI vseh treh storitev so v mapi [docs/api](docs/api): oblika zahtev in odgovorov, primeri in napake. Odpreš jih lahko v orodju Swagger Editor ali Postman. Ko storitev teče, je ista dokumentacija na naslovu `/docs` (tabela zgoraj).
+Specifikacije OpenAPI vseh štirih storitev so v mapi [docs/api](docs/api): oblika zahtev in odgovorov, primeri in napake. Odpreš jih lahko v orodju Swagger Editor ali Postman. Ko storitev teče, je ista dokumentacija na naslovu `/docs` (tabela zgoraj).
 
 Po spremembi končne točke datoteke ustvari znova, sicer CI javi napako:
 

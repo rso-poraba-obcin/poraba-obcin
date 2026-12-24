@@ -42,6 +42,23 @@ export interface Recipient {
   share: number;
 }
 
+/** One spot on the map: everyone paid at this registered address, largest first. */
+export interface Place {
+  latitude: number;
+  longitude: number;
+  amount: number;
+  is_approximate: boolean;
+  source: "register" | "geoapify";
+  recipients: { name: string; amount: number }[];
+}
+
+export interface RecipientPlaces {
+  spending: number;
+  /** The part of `spending` that `places` add up to. */
+  located: number;
+  places: Place[];
+}
+
 export interface Payment {
   period: string;
   line_no: number;
@@ -120,6 +137,8 @@ export const urls = {
   recipients: (sifra: string, year: number, month: number | null, limit: number) =>
     `${API}/municipalities/${sifra}/recipients?year=${year}&limit=${limit}` +
     (month ? `&month=${month}` : ""),
+  recipientMap: (sifra: string, year: number, month: number | null) =>
+    `${API}/municipalities/${sifra}/recipient-map?year=${year}` + (month ? `&month=${month}` : ""),
   /** Spending of one month, largest payment first. */
   payments: (sifra: string, period: string, limit: number, offset: number) =>
     `${API}/payments?obcina=${sifra}&period=${period}&category=spending&sort=amount` +

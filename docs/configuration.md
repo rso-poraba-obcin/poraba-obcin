@@ -68,5 +68,38 @@ The config server is the NATS key-value bucket `config`. Dynamic parameters chan
 | `LOG_JSON` | `True` |  | Emit JSON logs (true in containers, false for local console). |
 | `READINESS_TIMEOUT_SECONDS` | `2.0` |  | Timeout for each dependency check in /health/ready. |
 | `CONSUMER_DURABLE_NAME` | `analytics` |  | JetStream durable consumer name for transactions.month.replaced. |
+| `REFERENCE_GRPC_ADDRESS` | `reference-ingest:50051` |  | gRPC address of reference-ingest, which knows where recipients are. |
+| `REFERENCE_TIMEOUT_SECONDS` | `2.0` |  | Timeout of one gRPC call to reference-ingest. |
 | `RESPONSE_CACHE_SECONDS` | `60.0` | yes | How long a finished response may be reused. New data clears the cache right away; this only limits the age if that message is lost. `0` turns the cache off. |
+
+## reference_ingest
+
+| Env variable | Default | Dynamic | Description |
+|---|---|---|---|
+| `BLOB_CONNECTION_STRING` | *(required)* |  | Azure Blob Storage connection string (Azurite locally). |
+| `BLOB_CONTAINER` | `reference-raw` |  | Container with the address registers that were loaded. |
+| `NATS_URL` | `nats://nats:4222` |  | NATS server URL. |
+| `NATS_CONNECT_TIMEOUT_SECONDS` | `5.0` |  | Timeout for connecting to NATS. |
+| `DATABASE_URL` | *(required)* |  | SQLAlchemy async URL of this service's own database (postgresql+asyncpg://...). |
+| `DATABASE_POOL_SIZE` | `5` |  | Connection pool size. |
+| `SERVICE_NAME` | `reference-ingest` |  | Logical service name. |
+| `ENVIRONMENT` | `local` |  | Deployment environment. |
+| `HTTP_HOST` | `0.0.0.0` |  | Interface the HTTP server binds to. |
+| `HTTP_PORT` | `8000` |  | Port of the HTTP server (REST, /health, /metrics). |
+| `LOG_LEVEL` | `INFO` | yes | Minimum log level. |
+| `LOG_JSON` | `True` |  | Emit JSON logs (true in containers, false for local console). |
+| `READINESS_TIMEOUT_SECONDS` | `2.0` |  | Timeout for each dependency check in /health/ready. |
+| `GRPC_PORT` | `50051` |  | Port of the gRPC server. |
+| `CONSUMER_DURABLE_NAME` | `reference` |  | JetStream durable consumer name for transactions.month.replaced. |
+| `ANALYTICS_API_URL` | `http://analytics-api:8000` |  | Base URL of analytics-api, for the import of older months. |
+| `GEOAPIFY_BASE_URL` | `https://api.geoapify.com` |  | Base URL of the Geoapify API. |
+| `GEOAPIFY_API_KEY` | *(secret)* |  | API key of Geoapify. Empty = addresses missing in the register wait. |
+| `GEOAPIFY_ENABLED` | `True` | yes | Feature switch for questions to Geoapify. |
+| `GEOAPIFY_DAILY_LIMIT` | `2500` | yes | Most addresses to ask Geoapify about per day (UTC). One costs one credit; the free plan has 3000 a day. |
+| `GEOAPIFY_MIN_INTERVAL_SECONDS` | `0.25` |  | Minimum pause between two Geoapify requests. The free plan allows 5 a second. |
+| `GEOAPIFY_MIN_CONFIDENCE` | `0.9` |  | Results Geoapify is less sure about count as not found. |
+| `GEOAPIFY_TIMEOUT_SECONDS` | `10.0` |  | HTTP timeout of one request. |
+| `GEOAPIFY_RETRY_ATTEMPTS` | `4` |  | Attempts on transient errors. |
+| `GEOAPIFY_BREAKER_FAILURE_THRESHOLD` | `5` |  | Consecutive Geoapify failures that open the circuit breaker. |
+| `GEOAPIFY_BREAKER_RESET_SECONDS` | `60.0` |  | How long the Geoapify breaker stays open before a trial request. |
 

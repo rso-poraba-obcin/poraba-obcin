@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
+import grpc
 from fastapi import APIRouter, Depends, Path, Query, Request
 from pydantic import BaseModel, Field
 
+from analytics_api.adapters.locations import GrpcLocations
 from analytics_api.adapters.repository import SqlAnalytics
 from analytics_api.cache import CachedRoute
-from analytics_api.domain import Totals
+from analytics_api.domain import Location, Totals
 from poraba_common.api import API_PREFIX, AppError, problem_responses
 from poraba_common.reference import Municipalities
+from poraba_common.resilience import CircuitOpenError
 
 router = APIRouter(prefix=API_PREFIX, tags=["spending"], route_class=CachedRoute)
+
+# Not under /api/, so the gateway does not offer it to the public.
+internal = APIRouter(prefix="/internal/v1", tags=["internal"])
 
 YearQuery = Annotated[
     int | None, Query(ge=2000, le=2100, description="Calendar year; default = latest with data")
@@ -32,8 +38,16 @@ def _municipalities(request: Request) -> Municipalities:
     return request.app.state.municipalities
 
 
+def _locations(request: Request) -> GrpcLocations:
+    return request.app.state.locations
+
+
 Repo = Annotated[SqlAnalytics, Depends(_repo)]
 Registry = Annotated[Municipalities, Depends(_municipalities)]
+Locations = Annotated[GrpcLocations, Depends(_locations)]
+MonthQuery = Annotated[
+    int | None, Query(ge=1, le=12, description="Only this month of the year", examples=[9])
+]
 
 
 def _eur(v: Decimal | None) -> float:
@@ -149,6 +163,17 @@ async def _year(repo: SqlAnalytics, year: int | None) -> int:
     return years[-1].year
 
 
+async def _spending(repo: SqlAnalytics, sifra: str, year: int, month: int | None) -> Decimal:
+    return sum(
+        (
+            m.totals.spending
+            for m in await repo.months(sifra, year)
+            if month is None or m.period == f"{year}-{month:02d}"
+        ),
+        Decimal(0),
+    )
+
+
 def _naziv(registry: Municipalities, sifra: str) -> str:
     m = registry.get(sifra)
     if m is None:
@@ -230,17 +255,12 @@ async def recipients(
     repo: Repo,
     registry: Registry,
     year: YearQuery = None,
-    month: Annotated[
-        int | None, Query(ge=1, le=12, description="Only this month of the year", examples=[9])
-    ] = None,
+    month: MonthQuery = None,
     limit: Annotated[int, Query(ge=1, le=500, description="Most recipients to return")] = 20,
 ) -> list[RecipientOut]:
     _naziv(registry, sifra)
     y = await _year(repo, year)
-    months = await repo.months(sifra, y)
-    if month is not None:
-        months = [m for m in months if m.period == f"{y}-{month:02d}"]
-    spending = sum((m.totals.spending for m in months), Decimal(0))
+    spending = await _spending(repo, sifra, y, month)
     return [
         RecipientOut(
             name=r.name,
@@ -251,4 +271,121 @@ async def recipients(
             share=round(float(r.amount / spending), 4) if spending else 0.0,
         )
         for r in await repo.recipients(sifra, y, limit, month)
+    ]
+
+
+class PlaceRecipientOut(BaseModel):
+    name: str = Field(description="Recipient as written by UJP", examples=["NLB D.D."])
+    amount: float = Field(
+        description="EUR spent with this recipient at this place", examples=[125000.5]
+    )
+
+
+class PlaceOut(BaseModel):
+    latitude: float = Field(description="WGS 84", examples=[46.051389])
+    longitude: float = Field(description="WGS 84", examples=[14.500556])
+    amount: float = Field(description="EUR, all recipients at this place", examples=[125000.5])
+    is_approximate: bool = Field(
+        description="True if the street is right, but not exactly the house number",
+        examples=[False],
+    )
+    source: Literal["register", "geoapify"] = Field(
+        description="`register`: GURS address register. `geoapify`: Geoapify with OpenStreetMap "
+        "data, which must be credited where the place is shown",
+        examples=["register"],
+    )
+    recipients: list[PlaceRecipientOut] = Field(description="Largest amount first")
+
+
+class RecipientMapOut(BaseModel):
+    spending: float = Field(
+        description="EUR, all spending of the municipality in that time", examples=[340281059.15]
+    )
+    located: float = Field(
+        description="EUR, the part of `spending` that `places` add up to", examples=[251807983.77]
+    )
+    places: list[PlaceOut] = Field(description="Largest amount first")
+
+
+@router.get(
+    "/municipalities/{sifra}/recipient-map",
+    response_model=RecipientMapOut,
+    summary="Where the largest recipients of a municipality's spending are",
+    description="The registered addresses of the largest recipients in a year or month, not the "
+    "places where the work was done. Left out: private individuals and sole traders, and "
+    "addresses that cannot be located reliably (UJP has not written the town since 2018).",
+    responses=problem_responses(
+        _UNKNOWN,
+        _NOTHING_YET,
+        (503, "Locations Unavailable", "reference-ingest does not answer, try again later"),
+    ),
+)
+async def recipient_map(
+    sifra: CodePath,
+    repo: Repo,
+    registry: Registry,
+    locations: Locations,
+    year: YearQuery = None,
+    month: MonthQuery = None,
+    limit: Annotated[
+        int, Query(ge=1, le=1000, description="How many of the largest recipients to look up")
+    ] = 200,
+) -> RecipientMapOut:
+    _naziv(registry, sifra)
+    y = await _year(repo, year)
+    spending = await _spending(repo, sifra, y, month)
+    largest = await repo.recipients_by_address(sifra, y, limit, month)
+    try:
+        found = await locations.locate([(name, address) for name, address, _ in largest])
+    except (grpc.RpcError, CircuitOpenError) as e:
+        raise AppError(
+            503, "Locations Unavailable", "reference-ingest does not answer, try again later"
+        ) from e
+
+    at: dict[tuple[float, float], list[tuple[Location, str, Decimal]]] = {}
+    for (name, _, amount), location in zip(largest, found, strict=True):
+        if location is not None:
+            key = (location.latitude, location.longitude)
+            at.setdefault(key, []).append((location, name, amount))
+    places = [
+        PlaceOut(
+            latitude=latitude,
+            longitude=longitude,
+            amount=_eur(sum((amount for _, _, amount in group), Decimal(0))),
+            is_approximate=all(location.is_approximate for location, _, _ in group),
+            source="geoapify" if any(p.source == "geoapify" for p, _, _ in group) else "register",
+            recipients=[PlaceRecipientOut(name=name, amount=_eur(a)) for _, name, a in group],
+        )
+        for (latitude, longitude), group in at.items()
+    ]
+    return RecipientMapOut(
+        spending=_eur(spending),
+        located=round(sum(p.amount for p in places), 2),
+        places=sorted(places, key=lambda p: -p.amount),
+    )
+
+
+class RecipientAddressOut(BaseModel):
+    name: str = Field(description="Recipient as written by UJP", examples=["NLB D.D."])
+    address: str = Field(
+        description="Address as written by UJP; since 2018 without the town",
+        examples=["TRG REPUBLIKE 2"],
+    )
+
+
+@internal.get(
+    "/municipalities/{sifra}/recipients",
+    response_model=list[RecipientAddressOut],
+    summary="Every recipient a municipality has ever paid, for reference-ingest",
+    description="Spending only. reference-ingest reads this once to locate the recipients of "
+    "months whose events are no longer in NATS.",
+    responses=problem_responses(_UNKNOWN),
+)
+async def recipient_addresses(
+    sifra: CodePath, repo: Repo, registry: Registry
+) -> list[RecipientAddressOut]:
+    _naziv(registry, sifra)
+    return [
+        RecipientAddressOut(name=name, address=address)
+        for name, address in await repo.recipient_addresses(sifra)
     ]

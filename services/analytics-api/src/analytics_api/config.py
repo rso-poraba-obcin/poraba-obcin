@@ -6,6 +6,13 @@ class Settings(ServiceSettings, DatabaseSettings, NatsSettings):
     consumer_durable_name: str = setting(
         "analytics", description="JetStream durable consumer name for transactions.month.replaced."
     )
+    reference_grpc_address: str = setting(
+        "reference-ingest:50051",
+        description="gRPC address of reference-ingest, which knows where recipients are.",
+    )
+    reference_timeout_seconds: float = setting(
+        2.0, gt=0, description="Timeout of one gRPC call to reference-ingest."
+    )
     response_cache_seconds: float = setting(
         60.0,
         ge=0,

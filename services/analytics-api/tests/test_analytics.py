@@ -7,6 +7,7 @@ from analytics_api import api
 from analytics_api.application import ApplyMonthReplaced
 from analytics_api.cache import ResponseCache
 from analytics_api.domain import (
+    Location,
     MonthTotals,
     MunicipalityTotals,
     RecipientSpending,
@@ -23,6 +24,7 @@ from poraba_common.events import (
     new_envelope,
 )
 from poraba_common.reference import default as municipalities
+from poraba_common.resilience import CircuitOpenError
 
 
 def _event(period="2016-01", occurred_at=None, spending="100.00"):
@@ -106,12 +108,43 @@ class FakeRepo:
         amount = Decimal("75") if month is None else Decimal("30")
         return [RecipientSpending("A D.O.O.", "X", 3, amount, 2)][:limit]
 
+    async def recipients_by_address(self, obcina, year, limit, month=None):
+        rows = [
+            ("A D.O.O.", "X 1", Decimal("30")),
+            ("FIZIČNA OSEBA", "", Decimal("25")),
+            ("B D.D.", "X 1", Decimal("20.10")),
+            ("A D.O.O.", "X 2", Decimal("5")),
+        ]
+        return rows[:limit]
+
+    async def recipient_addresses(self, obcina):
+        return [("A D.O.O.", "X 1"), ("A D.O.O.", "X 2")]
+
+
+class FakeLocations:
+    """X 1 and X 2 are known, the rest is not."""
+
+    error = None
+    calls = 0
+
+    async def locate(self, recipients):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        known = {
+            "X 1": Location(46.05, 14.5, "register", False),
+            "X 2": Location(46.55, 15.64, "geoapify", True),
+        }
+        return [known.get(address) for _, address in recipients]
+
 
 def _client():
     settings = ServiceSettings(service_name="test", environment="test", log_json=False)
     app, _ = create_app(settings, title="t", description="d")
     app.include_router(api.router)
+    app.include_router(api.internal)
     app.state.analytics = FakeRepo()
+    app.state.locations = FakeLocations()
     app.state.municipalities = municipalities()
     app.state.response_cache = ResponseCache(60)
     return TestClient(app)
@@ -160,3 +193,48 @@ def test_recipients_of_one_month_use_that_months_spending_for_the_share():
     assert january[0]["share"] == 0.5  # 30 of January's 60, not of the year's 100
     assert no_data[0]["share"] == 0.0
     assert invalid.status_code == 422
+
+
+MAP = "/api/v1/municipalities/161/recipient-map"
+
+
+def test_recipient_map_joins_recipients_at_one_place():
+    with _client() as c:
+        body = c.get(MAP, params={"year": 2016}).json()
+        january = c.get(MAP, params={"year": 2016, "month": 1}).json()
+        unknown = c.get("/api/v1/municipalities/999/recipient-map")
+    assert body["spending"] == 100.0 and january["spending"] == 60.0
+    assert body["located"] == 55.1  # without the private individuals
+    first, second = body["places"]
+    assert (first["latitude"], first["longitude"], first["amount"]) == (46.05, 14.5, 50.1)
+    assert [r["name"] for r in first["recipients"]] == ["A D.O.O.", "B D.D."]
+    assert first["source"] == "register" and not first["is_approximate"]
+    assert second["source"] == "geoapify" and second["is_approximate"]
+    assert "FIZIČNA" not in str(body)
+    assert unknown.status_code == 404
+
+
+def test_only_the_map_fails_without_reference_ingest():
+    with _client() as c:
+        locations = c.app.state.locations
+        locations.error = CircuitOpenError("open")
+        down = c.get(MAP)
+        others = [c.get("/api/v1/municipalities/161"), c.get(MAP.replace("-map", "s"))]
+        locations.error = None
+        back = c.get(MAP)
+    assert down.status_code == 503 and down.json()["title"] == "Locations Unavailable"
+    assert [r.status_code for r in others] == [200, 200]
+    assert back.status_code == 200 and locations.calls == 2  # the error was not cached
+
+
+def test_all_recipients_are_only_available_internally():
+    with _client() as c:
+        rows = c.get("/internal/v1/municipalities/161/recipients")
+        unknown = c.get("/internal/v1/municipalities/999/recipients")
+    assert rows.json() == [
+        {"name": "A D.O.O.", "address": "X 1"},
+        {"name": "A D.O.O.", "address": "X 2"},
+    ]
+    assert unknown.status_code == 404
+    # The gateway makes everything under /api/ public.
+    assert not api.internal.prefix.startswith("/api")

@@ -1,6 +1,6 @@
 # CI/CD for all services, the UI and the Helm chart.
 #
-# Every pull request and every push to dev runs the checks, then builds all four
+# Every pull request and every push to dev runs the checks, then builds all five
 # images to prove that they build. Nothing is pushed or deployed.
 #
 # A push to main runs the same checks, pushes the images to GHCR tagged with the
@@ -36,8 +36,15 @@ jobs:
     name: Python (lint, tests)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:   # for the tests of SQL, which are skipped without TEST_DATABASE_URL
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 15
     env:
       UV_PYTHON: "3.13"   # same version as docker/python/Dockerfile
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2   # this action has no short v10 tag
@@ -48,6 +55,7 @@ jobs:
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pytest
       - run: uv run --no-sync python scripts/export_openapi.py --check   # docs/api is complete
+      - run: uv run --no-sync python scripts/generate_grpc.py --check
 
   test-ui:
     name: UI (tests, build)
@@ -115,6 +123,13 @@ jobs:
             build-args: |
               SVC=analytics-api
               PKG=analytics_api
+          - image: reference-ingest
+            context: .
+            file: docker/python/Dockerfile
+            target: service
+            build-args: |
+              SVC=reference-ingest
+              PKG=reference_ingest
           - image: ui
             context: services/ui
             file: services/ui/Dockerfile

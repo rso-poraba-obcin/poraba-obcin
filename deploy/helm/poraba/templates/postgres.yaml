@@ -111,4 +111,63 @@ spec:
     - name: postgres
       port: 5432
       targetPort: postgres
+---
+# Postgres runs the script above only while its disk is empty. When a new version adds a service,
+# this job creates its database before the rest of the release is updated.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-create-databases
+  labels:
+    {{- include "poraba.labels" (dict "root" $ "name" "postgres-create-databases") | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 180
+  template:
+    metadata:
+      labels:
+        {{- include "poraba.labels" (dict "root" $ "name" "postgres-create-databases") | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create-databases
+          image: {{ .Values.postgres.image }}
+          command:
+            - sh
+            - -c
+            - |
+              {{- .Files.Get "files/init-databases.sh" | nindent 14 }}
+          env:
+            - name: PGHOST
+              value: postgres
+            - name: POSTGRES_USER
+              value: postgres
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "poraba.secretName" . }}
+                  key: postgres-password
+            - name: SERVICE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "poraba.secretName" . }}
+                  key: service-db-password
+            - name: SERVICE_DATABASES
+              value: {{ join " " $databases }}
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          securityContext:
+            {{- include "poraba.containerSecurity" . | nindent 12 }}
 {{- end }}

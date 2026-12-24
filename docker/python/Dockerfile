@@ -29,6 +29,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_CACHE_DIR=/tmp/uv-cache \
     HTTP_PORT=8000
 
+# The own DNS resolver of gRPC needs 3 seconds to find a Service by its short name.
+ENV GRPC_DNS_RESOLVER=native
+
 COPY --from=uv /uv /usr/local/bin/uv
 
 RUN apt-get update \

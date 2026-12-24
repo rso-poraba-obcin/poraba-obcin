@@ -416,6 +416,44 @@ def services() -> dict:
         7,
     )
 
+    b.row("Locations of recipients (reference-ingest)")
+    b.add(
+        ts(
+            "Recipients by status",
+            [prom("max by (status) (reference_recipients)", "{{status}}")],
+            desc="waiting: not in the address register; Geoapify is asked if it has a key.",
+        ),
+        8,
+        7,
+    )
+    b.add(
+        ts(
+            "Answers of Geoapify / min",
+            [
+                prom(
+                    "sum by (result) (rate(reference_geoapify_requests_total[$__rate_interval])) * 60",
+                    "{{result}}",
+                )
+            ],
+        ),
+        8,
+        7,
+    )
+    b.add(
+        ts(
+            "gRPC calls / s",
+            [
+                prom(
+                    "sum by (service, method, code) (rate(grpc_requests_total[$__rate_interval]))",
+                    "{{service}} {{method}} {{code}}",
+                )
+            ],
+            unit="reqps",
+        ),
+        8,
+        7,
+    )
+
     b.row("API gateway (Kubernetes only)")
     b.add(
         ts(
@@ -535,7 +573,11 @@ def services() -> dict:
         "Health, HTTP, events and logs of the Poraba občin microservices.",
         b,
         variables=[
-            custom_var("service", "Service", ["tzijz-ingest", "processing", "analytics-api"]),
+            custom_var(
+                "service",
+                "Service",
+                ["tzijz-ingest", "processing", "analytics-api", "reference-ingest"],
+            ),
             custom_var("level", "Log level", ["info", "warning", "error"]),
         ],
     )

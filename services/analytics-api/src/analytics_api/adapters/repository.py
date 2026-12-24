@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 from sqlalchemy import Select, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -153,3 +155,29 @@ class SqlAnalytics:
             RecipientSpending(r.name, r.address, r.payments, r.amount, r.months)
             for r in await self._all(q)
         ]
+
+    async def recipients_by_address(
+        self, obcina: str, year: int, limit: int, month: int | None = None
+    ) -> list[tuple[str, str, Decimal]]:
+        """Largest (name, address, amount). Unlike `recipients`, one name can have several
+        addresses, because every address is its own place on the map."""
+        R = MonthRecipientRow
+        where = [R.obcina == obcina, R.year == year]
+        if month is not None:
+            where.append(R.period == f"{year}-{month:02d}")
+        amount = func.sum(R.amount)
+        q = (
+            select(R.name, R.address, amount.label("amount"))
+            .where(*where)
+            .group_by(R.name, R.address)
+            .having(amount > 0)
+            .order_by(amount.desc(), R.name, R.address)
+            .limit(limit)
+        )
+        return [(r.name, r.address, r.amount) for r in await self._all(q)]
+
+    async def recipient_addresses(self, obcina: str) -> list[tuple[str, str]]:
+        """Every (name, address) this municipality has ever paid."""
+        R = MonthRecipientRow
+        q = select(R.name, R.address).where(R.obcina == obcina).distinct()
+        return [(r.name, r.address) for r in await self._all(q)]

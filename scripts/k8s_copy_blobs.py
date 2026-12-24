@@ -2,12 +2,14 @@
 
 Runs inside a Python service pod (it has the Azure SDK), started by copy-compose-to-k8s.ps1:
 the source is the compose Azurite on the host (host.docker.internal:10000), the target is the
-service's own BLOB_CONNECTION_STRING. Existing blobs in the target are overwritten.
+service's own BLOB_CONNECTION_STRING. Blobs that are already in the target with the same
+content are skipped.
 """
 
 import contextlib
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 from azure.core.exceptions import ResourceExistsError
 from azure.storage.blob import BlobServiceClient
@@ -32,8 +34,15 @@ def main() -> None:
             dst.create_container(container.name)
         src_c = src.get_container_client(container.name)
         dst_c = dst.get_container_client(container.name)
-        count = 0
-        for blob in src_c.list_blobs(include=["metadata"]):
+        present = {b.name: b.content_settings.content_md5 for b in dst_c.list_blobs()}
+        missing = [
+            b
+            for b in src_c.list_blobs(include=["metadata"])
+            if not b.content_settings.content_md5
+            or present.get(b.name) != b.content_settings.content_md5
+        ]
+
+        def copy(blob, src_c=src_c, dst_c=dst_c) -> None:
             data = src_c.download_blob(blob.name).readall()
             dst_c.upload_blob(
                 blob.name,
@@ -42,8 +51,10 @@ def main() -> None:
                 metadata=blob.metadata,
                 content_settings=blob.content_settings,
             )
-            count += 1
-        print(f"{container.name}: {count} blobs")
+
+        with ThreadPoolExecutor(4) as pool:
+            count = sum(1 for _ in pool.map(copy, missing))
+        print(f"{container.name}: {count} blobs copied, {len(present)} were there before")
         total += count
     print(f"copied {total} blobs")
 

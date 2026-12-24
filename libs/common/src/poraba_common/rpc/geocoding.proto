@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package poraba.reference.v1;
+
+// Where the recipients of municipal payments are. Served by reference-ingest.
+// After a change run: python scripts/generate_grpc.py
+service Geocoding {
+  // Coordinates of recipients. One answer per recipient, in the same order.
+  // More than 1000 recipients in one call give INVALID_ARGUMENT.
+  rpc Locate(LocateRequest) returns (LocateResponse);
+}
+
+// Name and address exactly as UJP writes them. The name is needed because addresses since 2018
+// have no town: "KERSNIKOVA ULICA 2" is in eight of them.
+message Recipient {
+  string name = 1;
+  string address = 2;
+}
+
+message LocateRequest {
+  repeated Recipient recipients = 1;
+}
+
+message LocateResponse {
+  repeated Location locations = 1;
+}
+
+message Location {
+  Status status = 1;
+  double latitude = 2;  // WGS 84; only with STATUS_LOCATED
+  double longitude = 3;
+  Source source = 4;
+  bool is_approximate = 5;  // right street, but not exactly this house number
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_UNKNOWN = 1;    // not collected: too new, or not recognised as an organisation
+  STATUS_WAITING = 2;    // collected, not looked up yet
+  STATUS_LOCATED = 3;
+  STATUS_NOT_FOUND = 4;  // no reliable result, foreign, or without a house number
+}
+
+enum Source {
+  SOURCE_UNSPECIFIED = 0;
+  SOURCE_REGISTER = 1;  // GURS address register
+  SOURCE_GEOAPIFY = 2;
+}

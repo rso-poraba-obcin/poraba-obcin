@@ -6,6 +6,7 @@ members = [
     "services/tzijz-ingest",
     "services/processing",
     "services/analytics-api",
+    "services/reference-ingest",
 ]
 
 [dependency-groups]
@@ -14,11 +15,13 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.9",
     "openpyxl>=3.1",
+    "grpcio-tools>=1.68",
 ]
 
 [tool.ruff]
 line-length = 100
 target-version = "py313"
+extend-exclude = ["*_pb2.py", "*_pb2.pyi", "*_pb2_grpc.py"]  # generated
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM", "RUF"]
@@ -28,7 +31,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # Slovenian characters in strings/comme
 "deploy/compose/grafana/generate_dashboards.py" = ["E501"]  # PromQL/LogQL kept unbroken
 
 [tool.ruff.lint.isort]
-known-first-party = ["poraba_common", "tzijz_ingest", "processing", "analytics_api"]
+known-first-party = ["poraba_common", "tzijz_ingest", "processing", "analytics_api", "reference_ingest"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -38,5 +41,6 @@ testpaths = [
     "services/tzijz-ingest/tests",
     "services/processing/tests",
     "services/analytics-api/tests",
+    "services/reference-ingest/tests",
 ]
 addopts = "--import-mode=importlib"

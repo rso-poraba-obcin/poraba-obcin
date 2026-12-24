@@ -4,7 +4,7 @@ other route wants.
 
   /api/v1/payments     processing      public, the only public path of that service
   /api/                analytics-api   public
-  /admin/<name>/       ingest, processing, analytics: every endpoint, also /docs
+  /admin/<name>/       ingest, processing, analytics, reference: every endpoint, also /docs
                          GET   accounts `admin` and `reader`
                          other account `admin`
   /monitoring/         Grafana, which has its own login

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from analytics_api import __version__, api
+from analytics_api.adapters.locations import GrpcLocations
 from analytics_api.adapters.repository import SqlAnalytics
 from analytics_api.application import ApplyMonthReplaced
 from analytics_api.cache import ResponseCache
@@ -35,6 +36,13 @@ async def lifespan(app: FastAPI):
     analytics = SqlAnalytics(db)
     app.state.analytics = analytics
     app.state.municipalities = load_municipalities()
+    # Only the map of recipients needs it; everything else works without reference-ingest.
+    locations = GrpcLocations(
+        settings.reference_grpc_address,
+        service=settings.service_name,
+        timeout=settings.reference_timeout_seconds,
+    )
+    app.state.locations = locations
     cache = ResponseCache(settings.response_cache_seconds, service=settings.service_name)
     app.state.response_cache = cache
     app.state.config.on_change("response_cache_seconds", cache.set_max_age)
@@ -59,6 +67,7 @@ async def lifespan(app: FastAPI):
     finally:
         await app.state.config.close()
         await bus.close()
+        await locations.close()
         await db.close()
 
 
@@ -72,6 +81,10 @@ app, health = create_app(
     ),
     version=__version__,
     lifespan=lifespan,
-    openapi_tags=[{"name": "spending", "description": "Aggregates for the map and profiles"}],
+    openapi_tags=[
+        {"name": "spending", "description": "Aggregates for the map and profiles"},
+        {"name": "internal", "description": "For other services, not public"},
+    ],
 )
 app.include_router(api.router)
+app.include_router(api.internal)

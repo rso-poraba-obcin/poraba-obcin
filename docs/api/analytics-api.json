@@ -760,6 +760,352 @@
           }
         }
       }
+    },
+    "/api/v1/municipalities/{sifra}/recipient-map": {
+      "get": {
+        "tags": [
+          "spending"
+        ],
+        "summary": "Where the largest recipients of a municipality's spending are",
+        "description": "The registered addresses of the largest recipients in a year or month, not the places where the work was done. Left out: private individuals and sole traders, and addresses that cannot be located reliably (UJP has not written the town since 2018).",
+        "operationId": "recipient_map_api_v1_municipalities__sifra__recipient_map_get",
+        "parameters": [
+          {
+            "name": "sifra",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{3}$",
+              "description": "SURS code",
+              "examples": [
+                "061"
+              ],
+              "title": "Sifra"
+            },
+            "description": "SURS code"
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2100,
+                  "minimum": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Calendar year; default = latest with data",
+              "title": "Year"
+            },
+            "description": "Calendar year; default = latest with data"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 12,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this month of the year",
+              "examples": [
+                9
+              ],
+              "title": "Month"
+            },
+            "description": "Only this month of the year"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "description": "How many of the largest recipients to look up",
+              "default": 200,
+              "title": "Limit"
+            },
+            "description": "How many of the largest recipients to look up"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipientMapOut"
+                },
+                "example": {
+                  "spending": 340281059.15,
+                  "located": 251807983.77,
+                  "places": [
+                    {
+                      "latitude": 46.051389,
+                      "longitude": 14.500556,
+                      "amount": 125000.5,
+                      "is_approximate": false,
+                      "source": "register",
+                      "recipients": [
+                        {
+                          "name": "NLB D.D.",
+                          "amount": 125000.5
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipient-map"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "no municipality with SURS code 999",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipient-map"
+                    }
+                  },
+                  "No Data": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "No Data",
+                      "status": 404,
+                      "detail": "no spending data has been processed yet",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipient-map"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Locations Unavailable": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Locations Unavailable",
+                      "status": 503,
+                      "detail": "reference-ingest does not answer, try again later",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/municipalities/061/recipient-map"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "422": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/api/v1/municipalities/061/recipient-map"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/municipalities/{sifra}/recipients": {
+      "get": {
+        "tags": [
+          "internal"
+        ],
+        "summary": "Every recipient a municipality has ever paid, for reference-ingest",
+        "description": "Spending only. reference-ingest reads this once to locate the recipients of months whose events are no longer in NATS.",
+        "operationId": "recipient_addresses_internal_v1_municipalities__sifra__recipients_get",
+        "parameters": [
+          {
+            "name": "sifra",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{3}$",
+              "description": "SURS code",
+              "examples": [
+                "061"
+              ],
+              "title": "Sifra"
+            },
+            "description": "SURS code"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecipientAddressOut"
+                  },
+                  "title": "Response Recipient Addresses Internal V1 Municipalities  Sifra  Recipients Get"
+                },
+                "example": [
+                  {
+                    "name": "NLB D.D.",
+                    "address": "TRG REPUBLIKE 2"
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/internal/v1/municipalities/061/recipients"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "no municipality with SURS code 999",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/internal/v1/municipalities/061/recipients"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/internal/v1/municipalities/061/recipients"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -938,6 +1284,98 @@
         ],
         "title": "MunicipalityOut"
       },
+      "PlaceOut": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "title": "Latitude",
+            "description": "WGS 84",
+            "examples": [
+              46.051389
+            ]
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude",
+            "description": "WGS 84",
+            "examples": [
+              14.500556
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount",
+            "description": "EUR, all recipients at this place",
+            "examples": [
+              125000.5
+            ]
+          },
+          "is_approximate": {
+            "type": "boolean",
+            "title": "Is Approximate",
+            "description": "True if the street is right, but not exactly the house number",
+            "examples": [
+              false
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "register",
+              "geoapify"
+            ],
+            "title": "Source",
+            "description": "`register`: GURS address register. `geoapify`: Geoapify with OpenStreetMap data, which must be credited where the place is shown",
+            "examples": [
+              "register"
+            ]
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceRecipientOut"
+            },
+            "type": "array",
+            "title": "Recipients",
+            "description": "Largest amount first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "amount",
+          "is_approximate",
+          "source",
+          "recipients"
+        ],
+        "title": "PlaceOut"
+      },
+      "PlaceRecipientOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Recipient as written by UJP",
+            "examples": [
+              "NLB D.D."
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount",
+            "description": "EUR spent with this recipient at this place",
+            "examples": [
+              125000.5
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "amount"
+        ],
+        "title": "PlaceRecipientOut"
+      },
       "Problem": {
         "properties": {
           "type": {
@@ -1094,6 +1532,67 @@
           "months"
         ],
         "title": "ProfileOut"
+      },
+      "RecipientAddressOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Recipient as written by UJP",
+            "examples": [
+              "NLB D.D."
+            ]
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Address as written by UJP; since 2018 without the town",
+            "examples": [
+              "TRG REPUBLIKE 2"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address"
+        ],
+        "title": "RecipientAddressOut"
+      },
+      "RecipientMapOut": {
+        "properties": {
+          "spending": {
+            "type": "number",
+            "title": "Spending",
+            "description": "EUR, all spending of the municipality in that time",
+            "examples": [
+              340281059.15
+            ]
+          },
+          "located": {
+            "type": "number",
+            "title": "Located",
+            "description": "EUR, the part of `spending` that `places` add up to",
+            "examples": [
+              251807983.77
+            ]
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceOut"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "Largest amount first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spending",
+          "located",
+          "places"
+        ],
+        "title": "RecipientMapOut"
       },
       "RecipientOut": {
         "properties": {
@@ -1338,6 +1837,10 @@
     {
       "name": "spending",
       "description": "Aggregates for the map and profiles"
+    },
+    {
+      "name": "internal",
+      "description": "For other services, not public"
     },
     {
       "name": "health",
