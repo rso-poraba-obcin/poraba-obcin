@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 
 from reference_ingest.domain import (
     Outcome,
     Place,
+    PopulationCount,
+    PopulationState,
     Recipient,
     RegisterLoad,
     RegisterPoint,
@@ -53,3 +55,13 @@ class Geocoder(Protocol):
 
 class RecipientSource(Protocol):
     async def recipients(self, sifra: str) -> list[Recipient]: ...
+
+
+class PopulationSource(Protocol):
+    async def fetch(self) -> list[PopulationCount]: ...
+
+
+class PopulationRepository(Protocol):
+    async def replace(self, counts: Sequence[PopulationCount], loaded_at: datetime) -> None: ...
+    async def state(self) -> PopulationState | None: ...
+    async def yearly(self, since: int) -> dict[date, list[PopulationCount]]: ...

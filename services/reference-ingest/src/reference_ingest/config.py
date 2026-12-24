@@ -56,3 +56,14 @@ class Settings(ServiceSettings, DatabaseSettings, NatsSettings, BlobSettings):
     geoapify_breaker_reset_seconds: float = setting(
         60.0, description="How long the Geoapify breaker stays open before a trial request."
     )
+    surs_population_url: str = setting(
+        "https://pxweb.stat.si/SiStatData/api/v1/sl/Data/05C4010S.px",
+        description="PxWeb table of SURS with the population and area of municipalities.",
+    )
+    surs_timeout_seconds: float = setting(30.0, gt=0, description="HTTP timeout of one request.")
+    surs_refresh_hours: float = setting(
+        168.0,
+        gt=0,
+        description="How old the population may get before SURS is asked again. New numbers are "
+        "published twice a year.",
+    )

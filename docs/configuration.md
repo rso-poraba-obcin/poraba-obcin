@@ -102,4 +102,7 @@ The config server is the NATS key-value bucket `config`. Dynamic parameters chan
 | `GEOAPIFY_RETRY_ATTEMPTS` | `4` |  | Attempts on transient errors. |
 | `GEOAPIFY_BREAKER_FAILURE_THRESHOLD` | `5` |  | Consecutive Geoapify failures that open the circuit breaker. |
 | `GEOAPIFY_BREAKER_RESET_SECONDS` | `60.0` |  | How long the Geoapify breaker stays open before a trial request. |
+| `SURS_POPULATION_URL` | `https://pxweb.stat.si/SiStatData/api/v1/sl/Data/05C4010S.px` |  | PxWeb table of SURS with the population and area of municipalities. |
+| `SURS_TIMEOUT_SECONDS` | `30.0` |  | HTTP timeout of one request. |
+| `SURS_REFRESH_HOURS` | `168.0` |  | How old the population may get before SURS is asked again. New numbers are published twice a year. |
 

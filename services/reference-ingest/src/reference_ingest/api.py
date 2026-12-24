@@ -3,10 +3,13 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Annotated
 
+import httpx
 from fastapi import APIRouter, Body, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from poraba_common.api import API_PREFIX, AppError, problem_responses
+from poraba_common.resilience import CircuitOpenError
+from reference_ingest.adapters.population import SqlPopulation
 from reference_ingest.adapters.repository import SqlRecipients, SqlRegister
 from reference_ingest.application import (
     ImportAlreadyRunning,
@@ -17,10 +20,19 @@ from reference_ingest.application import (
     LoadRegister,
 )
 from reference_ingest.config import Settings
-from reference_ingest.domain import Outcome, Recipient, RegisterLoad, Source, Status
+from reference_ingest.domain import (
+    Outcome,
+    PopulationState,
+    Recipient,
+    RegisterLoad,
+    Source,
+    Status,
+)
+from reference_ingest.population import IncompletePopulation, RefreshPopulation
 
 recipients_router = APIRouter(prefix=f"{API_PREFIX}/recipients", tags=["recipients"])
 register_router = APIRouter(prefix=f"{API_PREFIX}/register", tags=["register"])
+population_router = APIRouter(prefix=f"{API_PREFIX}/population", tags=["population"])
 imports_router = APIRouter(prefix=f"{API_PREFIX}/imports", tags=["imports"])
 
 
@@ -191,6 +203,71 @@ async def put_register(
         return RegisterOut.of(await load(body, source_date))
     except InvalidRegister as exc:
         raise AppError(422, "Invalid Register", str(exc)) from exc
+
+
+# --------------------------------------------------------------------------- population
+
+
+class PopulationOut(BaseModel):
+    counted_on: date = Field(
+        description="Day of the newest numbers, 1 January or 1 July", examples=["2026-07-01"]
+    )
+    municipalities: int = Field(description="Municipalities with a number", examples=[212])
+    residents: int = Field(description="People in all of them", examples=[2138751])
+    loaded_at: datetime = Field(
+        description="When SURS was last asked, UTC", examples=["2026-12-24T16:00:00Z"]
+    )
+
+    @classmethod
+    def of(cls, s: PopulationState) -> PopulationOut:
+        return cls(
+            counted_on=s.counted_on,
+            municipalities=s.municipalities,
+            residents=s.residents,
+            loaded_at=s.loaded_at,
+        )
+
+
+def _population(request: Request) -> SqlPopulation:
+    return request.app.state.population
+
+
+def _refresh(request: Request) -> RefreshPopulation:
+    return request.app.state.refresh_population
+
+
+@population_router.get(
+    "",
+    response_model=PopulationOut,
+    summary="The population numbers in use",
+    responses=problem_responses((404, "Not Found", "the population is not loaded yet")),
+)
+async def get_population(
+    population: Annotated[SqlPopulation, Depends(_population)],
+) -> PopulationOut:
+    if (state := await population.state()) is None:
+        raise AppError(404, "Not Found", "the population is not loaded yet")
+    return PopulationOut.of(state)
+
+
+@population_router.post(
+    "/refresh",
+    response_model=PopulationOut,
+    summary="Ask SURS for new numbers now",
+    description="Happens by itself every `SURS_REFRESH_HOURS`. If it fails, the old numbers stay.",
+    responses=problem_responses((502, "SURS Unavailable", "SURS does not answer: ConnectError")),
+)
+async def refresh_population(
+    refresh: Annotated[RefreshPopulation, Depends(_refresh)],
+) -> PopulationOut:
+    try:
+        return PopulationOut.of(await refresh())
+    except (httpx.HTTPError, CircuitOpenError) as exc:
+        detail = f"SURS does not answer: {type(exc).__name__}"
+        raise AppError(502, "SURS Unavailable", detail) from exc
+    except (IncompletePopulation, KeyError, ValueError) as exc:
+        detail = f"SURS sent something unexpected: {type(exc).__name__}: {exc}"
+        raise AppError(502, "SURS Unavailable", detail) from exc
 
 
 # --------------------------------------------------------------------------- imports

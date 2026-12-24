@@ -1,18 +1,21 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import ClassVar
 
 from fastapi.testclient import TestClient
 
 from analytics_api import api
-from analytics_api.application import ApplyMonthReplaced
+from analytics_api.application import ApplyMonthReplaced, CountConstruction
 from analytics_api.cache import ResponseCache
 from analytics_api.domain import (
     Location,
     MonthTotals,
     MunicipalityTotals,
     RecipientSpending,
+    Residents,
     Totals,
     YearCoverage,
+    YearSpending,
 )
 from poraba_common.api import create_app
 from poraba_common.config import ServiceSettings
@@ -117,6 +120,21 @@ class FakeRepo:
         ]
         return rows[:limit]
 
+    async def yearly_spending(self):
+        def year(obcina, year, spending, construction, before=(None, None)):
+            now = (Decimal(spending), Decimal(construction))
+            return YearSpending(obcina, year, 12, *now, *now, *before)
+
+        ten = (Decimal(100), Decimal(10))
+        return [
+            year("001", 2021, 100, 10),
+            year("001", 2022, 100, 10, ten),
+            year("161", 2021, 100, 10),
+            year("161", 2022, 150, 40, ten),
+            year("061", 2021, 100, 10),
+            year("061", 2022, 120, 20, ten),
+        ]
+
     async def recipient_addresses(self, obcina):
         return [("A D.O.O.", "X 1"), ("A D.O.O.", "X 2")]
 
@@ -138,6 +156,13 @@ class FakeLocations:
         return [known.get(address) for _, address in recipients]
 
 
+class FakePopulation:
+    numbers: ClassVar = {"161": Residents(100, 10.0), "061": Residents(1000, 10.0)}
+
+    def of_year(self, year):
+        return self.numbers
+
+
 def _client():
     settings = ServiceSettings(service_name="test", environment="test", log_json=False)
     app, _ = create_app(settings, title="t", description="d")
@@ -145,6 +170,7 @@ def _client():
     app.include_router(api.internal)
     app.state.analytics = FakeRepo()
     app.state.locations = FakeLocations()
+    app.state.population = FakePopulation()
     app.state.municipalities = municipalities()
     app.state.response_cache = ResponseCache(60)
     return TestClient(app)
@@ -159,6 +185,49 @@ def test_map_lists_all_212_municipalities():
     assert data["161"]["totals"]["spending"] == 100.0
     assert data["161"]["totals"]["spending_share"] == 0.5
     assert data["001"]["totals"] is None  # no data -> null, still on the map
+
+
+def test_residents_are_left_out_when_nobody_knows_them():
+    with _client() as c:
+        known = {m["sifra"]: m["residents"] for m in c.get("/api/v1/municipalities").json()}
+        c.app.state.population.numbers = {}
+        profile = c.get("/api/v1/municipalities/161?year=2016")
+    assert known["161"] == 100 and known["001"] is None
+    assert profile.status_code == 200 and profile.json()["residents"] is None
+
+
+def test_years_are_compared_with_the_median_municipality():
+    with _client() as c:
+        first, second = c.get("/api/v1/municipalities/161/years").json()
+        unknown = c.get("/api/v1/municipalities/999/years")
+    assert first["spending_change"] is None and first["typical"]["spending_change"] is None
+    assert (second["spending_change"], second["construction_change"]) == (0.5, 3.0)
+    # The others changed by 0 and 20%, builders by 0 and 100%.
+    assert second["typical"]["spending_change"] == 0.2
+    assert second["typical"]["construction_change"] == 1.0
+    assert second["spending_per_resident"] == 1.5
+    assert second["typical"]["spending_per_resident"] == 0.81  # of the two with residents
+    assert unknown.status_code == 404
+
+
+async def test_construction_is_counted_after_the_start_and_again_after_an_error(monkeypatch):
+    monkeypatch.setattr(CountConstruction, "RETRY_SECONDS", 0)
+    results, changes = [OSError("database is down"), 5], []
+
+    class Counter:
+        async def count_construction(self):
+            result = results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+    async def changed():
+        changes.append(1)
+
+    await CountConstruction(Counter(), changed)()
+    results.append(0)
+    await CountConstruction(Counter(), changed)()
+    assert not results and len(changes) == 1  # nothing to count, nothing changed
 
 
 def test_cached_answer_is_the_same_and_ignores_the_order_of_parameters():

@@ -78,6 +78,18 @@ class RecipientRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class PopulationRow(Base):
+    """People living in a municipality on 1 January or 1 July. Replaced as a whole."""
+
+    __tablename__ = "population"
+
+    sifra: Mapped[str] = mapped_column(String(3), primary_key=True)
+    counted_on: Mapped[date] = mapped_column(Date, primary_key=True)
+    residents: Mapped[int] = mapped_column(Integer)
+    area_km2: Mapped[float] = mapped_column(Float)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class GeoapifyUsageRow(Base):
     """Requests per day, so that a restart does not forget the daily limit."""
 

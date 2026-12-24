@@ -1,15 +1,17 @@
-"""gRPC interface (requirement 17): poraba_common/rpc/geocoding.proto."""
+"""gRPC interface (requirement 17): geocoding.proto and population.proto in poraba_common/rpc."""
 
 from __future__ import annotations
 
 import grpc
 
 from poraba_common.rpc import geocoding_pb2 as pb
-from poraba_common.rpc import geocoding_pb2_grpc
+from poraba_common.rpc import geocoding_pb2_grpc, population_pb2_grpc
+from poraba_common.rpc import population_pb2 as pop
 from reference_ingest.domain import Outcome, Recipient, Source, Status
-from reference_ingest.ports import RecipientRepository
+from reference_ingest.ports import PopulationRepository, RecipientRepository
 
 MAX_RECIPIENTS = 1000
+FIRST_YEAR = 2016  # of the payments
 
 _STATUS = {
     Status.WAITING: pb.STATUS_WAITING,
@@ -52,3 +54,30 @@ class GeocodingServicer(geocoding_pb2_grpc.GeocodingServicer):
             )
         found = await self.repo.locate(list(dict.fromkeys(wanted))) if wanted else {}
         return pb.LocateResponse(locations=[to_message(found.get(r)) for r in wanted])
+
+
+class PopulationServicer(population_pb2_grpc.PopulationServicer):
+    def __init__(self, repo: PopulationRepository) -> None:
+        self.repo = repo
+
+    async def ListPopulation(
+        self, request: pop.ListPopulationRequest, call: grpc.aio.ServicerContext
+    ) -> pop.ListPopulationResponse:
+        years = await self.repo.yearly(FIRST_YEAR)
+        if not years:
+            await call.abort(grpc.StatusCode.UNAVAILABLE, "the population is not loaded yet")
+        return pop.ListPopulationResponse(
+            years=[
+                pop.PopulationYear(
+                    year=day.year,
+                    counted_on=day.isoformat(),
+                    municipalities=[
+                        pop.MunicipalityPopulation(
+                            sifra=c.sifra, residents=c.residents, area_km2=c.area_km2
+                        )
+                        for c in counts
+                    ],
+                )
+                for day, counts in years.items()
+            ]
+        )

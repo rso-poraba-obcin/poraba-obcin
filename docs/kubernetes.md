@@ -120,6 +120,21 @@ kubectl get nodes -L topology.kubernetes.io/zone
 
 Nato v GitHubu znova poženi neuspeli job.
 
+## Podatki na AKS po novi različici
+
+Podatkov ni treba znova prenašati z računalnika: izvirne datoteke UJP so že v shrambi gruče. Po združitvi v `main`, ko je nova različica nameščena:
+
+```powershell
+# 1. Plačila na zakladniški račun države po novem niso poraba. Znova obdela samo mesece s takimi plačili.
+powershell -ExecutionPolicy Bypass -File scripts/reprocess.ps1 -Context rso-cluster -Account SI56011007777000059
+```
+
+2. Lokacije prejemnikov: naloži register naslovov in enkrat zaženi uvoz ([geolokacija.md](geolokacija.md), poglavje *Uporaba*).
+
+Ostalo se zgodi samo ob zagonu storitev: baza `reference_ingest` in novi stolpci, prebivalstvo iz SURS in plačila gradbincem za vsa leta.
+
+Skripto lahko poženeš večkrat. Na koncu primerja vsote plačil z analitiko in se ustavi z napako, če se razlikujejo. Brez `-Account` znova obdela vse mesece; to je potrebno le po širši spremembi pravil in lokalno traja približno eno uro.
+
 ## Nadzor (Prometheus, Loki, Alloy, Grafana)
 
 Isti sklad kot v docker compose, del istega charta (`templates/monitoring.yaml`). Vklopi ga `monitoring.enabled` (vklopljen v `values-dev.yaml` in `values-prod.yaml`).

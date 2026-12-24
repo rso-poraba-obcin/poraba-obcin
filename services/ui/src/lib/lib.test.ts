@@ -1,12 +1,16 @@
+import published from "../../public/zupani.json";
+import { inYear, newMayors, tenures, timeOf, type Mayors } from "./mayors";
 import { describe, expect, it } from "vitest";
 import { withoutMonth } from "../components/Filters";
-import { defaultYear, type Year } from "./api";
-import { count, fold, monthLong, monthShort } from "./format";
+import { defaultYear, type Municipality, type Year, type YearOfMunicipality } from "./api";
+import { electionResults, median } from "./elections";
+import { findIndicator, valueOf } from "./indicators";
+import { change, count, fold, monthLong, monthShort } from "./format";
 import type { Place } from "./api";
 import { buildMap, contains, zoomTo, type ObcineGeoJson } from "./geo";
 import { readableAddress, readableName, readablePurpose } from "./names";
 import { legendAmounts, radius, shareAtHome, toDots } from "./places";
-import { logScale, niceTicks, rampColour, spacedTicks } from "./scale";
+import { logScale, mapColours, niceTicks, rampColour, spacedTicks } from "./scale";
 
 describe("logarithmic scale", () => {
   const scale = logScale([400_000, 15_400_000, 30_800_000, 340_000_000]);
@@ -165,5 +169,102 @@ describe("recipient map", () => {
     expect(legendAmounts(23_576_817)).toEqual([2e7, 2e6]);
     expect(legendAmounts(640_006)).toEqual([5e5, 5e4]);
     expect(legendAmounts(0)).toEqual([]);
+  });
+});
+
+const term = (from: string, name: string) => ({ from, name });
+const zorko = [
+  term("2018-11-18", "A"),
+  term("2022-11-20", "A"),
+  term("2025-07-06", "B"),
+  term("2026-11-15", "B"),
+];
+
+it("a day has its place on the time axis", () => {
+  expect(timeOf("2022-01-01")).toBe(2022);
+  expect(timeOf("2024-07-02")).toBe(2024.5);
+  expect(timeOf("2026-11-15")).toBeCloseTo(2026.871, 3);
+});
+
+it("terms of one mayor in a row are one tenure, a by-election starts a new one", () => {
+  expect(tenures(zorko)).toEqual([
+    { name: "A", elected: ["2018-11-18", "2022-11-20"], until: "2025-07-06" },
+    { name: "B", elected: ["2025-07-06", "2026-11-15"], until: null },
+  ]);
+  const names = (year: number) => inYear(tenures(zorko), year).map((t) => t.name);
+  expect([names(2017), names(2018), names(2025), names(2026)]).toEqual([
+    [],
+    ["A"],
+    ["A", "B"],
+    ["B"],
+  ]);
+});
+
+it("the published list has every municipality and election", () => {
+  const { elections, mayors } = published as Mayors;
+  expect(Object.keys(mayors)).toHaveLength(212);
+  for (const terms of Object.values(mayors)) {
+    const days = terms.map((t) => t.from);
+    expect(days).toEqual([...days].sort());
+    for (const e of elections)
+      expect(days.filter((d) => d === e.first || d === e.second)).toHaveLength(1);
+    for (const t of terms) expect(t.name).toMatch(/^\p{Lu}\p{Ll}+([ -]\p{Lu}\p{Ll}+)+$/u);
+  }
+  expect(
+    newMayors(
+      { "1": zorko, "2": [term("2018-11-18", "A"), term("2022-12-04", "B")] },
+      elections[2],
+    ),
+  ).toBe(1);
+});
+
+describe("spending per resident", () => {
+  const perResident = findIndicator("na-prebivalca");
+  const place = (sifra: string, residents: number | null, spending?: number) =>
+    ({ sifra, residents, totals: spending ? { spending } : null }) as Municipality;
+
+  it("is unknown without residents or payments", () => {
+    expect(valueOf(place("001", 200, 1000), perResident)).toBe(5);
+    expect(valueOf(place("001", null, 1000), perResident)).toBeNull();
+    expect(valueOf(place("001", 200), perResident)).toBeNull();
+  });
+
+  it("leaves unknown municipalities without a colour", () => {
+    const items = [place("001", 200, 1000), place("002", 10, 1000), place("003", null, 1000)];
+    const { colours, missing } = mapColours(items, perResident);
+    expect([...colours.keys()]).toEqual(["001", "002"]);
+    expect(missing).toBe(1);
+  });
+});
+
+describe("elections", () => {
+  const { elections, mayors } = published as unknown as Mayors;
+  const year = (y: number, spending_change: number | null) =>
+    ({ year: y, spending_change }) as YearOfMunicipality;
+
+  it("finds who was elected and whether that was a change", () => {
+    const years = [year(2016, null), year(2018, 0.1), year(2019, 0.2), year(2026, 0.3)];
+    const found = electionResults(years, elections, mayors["070"]); // Maribor
+    expect(found.map((r) => [r.election.year, r.mayor, r.isNew])).toEqual([
+      [2018, "Aleksander Saša Arsenovič", true],
+      [2026, "Matevž Frangež", true],
+    ]);
+    expect(electionResults(years, elections, mayors["001"]).map((r) => r.isNew)).toEqual([
+      false,
+      false,
+    ]);
+  });
+
+  it("skips elections without a year before", () => {
+    expect(electionResults([year(2018, null)], elections, [])).toEqual([]);
+    expect(electionResults([year(2018, 1)], elections, [])[0].mayor).toBeNull();
+  });
+
+  it("takes the median of what is known", () => {
+    expect(median([3, null, 1, 10])).toBe(3);
+    expect(median([1, 2])).toBe(1.5);
+    expect(median([null])).toBeNull();
+    expect(change(0.124)).toMatch(/^\+12\s%$/);
+    expect(change(null)).toBe("–");
   });
 });

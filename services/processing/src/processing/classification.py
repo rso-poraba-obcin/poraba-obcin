@@ -10,10 +10,16 @@ Rules were derived from all 1.1 M payments of 2016 and are applied in this order
             STRANKE", or the recipient is the payer's own name, optionally followed by a
             separator and a sub-account ("-PRORAČUN", " - REŽIJSKI OBRAT", ", KS LIMBUŠ").
             "OBČINA RIBNICA NA POHORJU" is therefore NOT matched for payer "OBČINA RIBNICA".
+            Also transfers to the treasury of the state, where municipalities keep spare money
+            and repay short loans. Recognised by the account, because its name is written in
+            many ways. Interest paid there is a cost and stays spending.
 4. spending everything else
 
 Known simplifications: payments to the municipality's own institutes (kindergartens,
-public funds) count as spending; loan repayments and interest count as spending.
+public funds) count as spending; loan repayments (except to the treasury) and interest count
+as spending.
+
+After a change of the rules run scripts/reprocess.ps1, on every cluster.
 """
 
 from __future__ import annotations
@@ -28,6 +34,7 @@ SALARY_PURPOSES = frozenset(
     {"IZPLAČILO PLAČ", "PLAČE", "PLAČILNA LISTA", "PLAČILO BONUSA", "BONUS PLAČILO"}
 )
 OWN_PURPOSES = frozenset({"DEPOZIT", "PRENOS SREDSTEV MED RAČUNI STRANKE"})
+TREASURY_ACCOUNT = "SI56011007777000059"  # single treasury account of the state (EZR)
 _TAX_RECIPIENT = re.compile(r"^PDP\s*-|PREHODNI PODRAČUN")
 
 
@@ -51,5 +58,7 @@ class Classifier:
         if recipient == PRIVATE_PERSON and purpose in SALARY_PURPOSES:
             return Category.SALARY
         if purpose in OWN_PURPOSES or (self._own and self._own.match(recipient)):
+            return Category.OWN
+        if re.sub(r"\s", "", p.account) == TREASURY_ACCOUNT and "OBREST" not in purpose:
             return Category.OWN
         return Category.SPENDING

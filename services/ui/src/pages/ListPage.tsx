@@ -1,14 +1,16 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FilterRow, useSelection, YearSelect } from "../components/Filters";
+import { FilterRow, useSelection } from "../components/Filters";
+import { Timeline } from "../components/Timeline";
 import { LoadError } from "../components/ui";
-import { urls, useGet, type Municipality, type Totals } from "../lib/api";
+import { urls, useGet, type Municipality } from "../lib/api";
 import { count, fold } from "../lib/format";
-import { INDICATORS } from "../lib/indicators";
+import { INDICATORS, valueOf, type Indicator } from "../lib/indicators";
 
-const COLUMNS = [
+const COLUMNS: Pick<Indicator, "id" | "label" | "value" | "format">[] = [
+  { id: "prebivalci", label: "Prebivalci", value: (_, residents) => residents, format: count },
   ...INDICATORS,
-  { id: "meseci", label: "Meseci", value: (t: Totals) => t.months, format: count },
+  { id: "meseci", label: "Meseci", value: (t) => t.months, format: count },
 ];
 const NAME = "naziv";
 
@@ -29,8 +31,9 @@ export function ListPage() {
       .sort((a, b) => {
         if (!column) return sign * a.naziv.localeCompare(b.naziv, "sl");
         // Municipalities without data stay last in both directions.
-        if (!a.totals || !b.totals) return Number(!a.totals) - Number(!b.totals);
-        return sign * (column.value(a.totals) - column.value(b.totals));
+        const [x, y] = [valueOf(a, column), valueOf(b, column)];
+        if (x === null || y === null) return Number(x === null) - Number(y === null);
+        return sign * (x - y);
       });
   }, [list.data, query, sort]);
 
@@ -60,7 +63,6 @@ export function ListPage() {
       <div className="head">
         <h1>Občine{sel.year && `, ${sel.year}`}</h1>
         <FilterRow>
-          <YearSelect sel={sel} />
           <label className="field">
             <span>Ime občine</span>
             <input
@@ -72,6 +74,7 @@ export function ListPage() {
           </label>
         </FilterRow>
       </div>
+      <Timeline sel={sel} />
       {list.error ? (
         <LoadError of={list} />
       ) : (
@@ -89,11 +92,14 @@ export function ListPage() {
                   <td>
                     <Link to={{ pathname: `/obcine/${m.sifra}`, search }}>{m.naziv}</Link>
                   </td>
-                  {COLUMNS.map((c) => (
-                    <td key={c.id} className="num">
-                      {m.totals ? c.format(c.value(m.totals)) : "–"}
-                    </td>
-                  ))}
+                  {COLUMNS.map((c) => {
+                    const value = valueOf(m, c);
+                    return (
+                      <td key={c.id} className="num">
+                        {value === null ? "–" : c.format(value)}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

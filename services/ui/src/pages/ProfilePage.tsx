@@ -1,24 +1,30 @@
 import { useMemo } from "react";
 import { Link, NavLink, useLocation, useParams } from "react-router-dom";
-import {
-  FilterRow,
-  MonthSelect,
-  useSelection,
-  withoutMonth,
-  YearSelect,
-} from "../components/Filters";
+import { Comparison } from "../components/Comparison";
+import { Elections } from "../components/Elections";
+import { FilterRow, MonthSelect, useSelection, withoutMonth } from "../components/Filters";
 import { MonthlyChart } from "../components/MonthlyChart";
 import { Outline } from "../components/Outline";
 import { Payments } from "../components/Payments";
 import { Recipients } from "../components/Recipients";
 import { Structure } from "../components/Structure";
+import { Timeline } from "../components/Timeline";
 import { Figure, Figures, LoadError } from "../components/ui";
 import { urls, useGet, type Municipality, type Profile } from "../lib/api";
-import { count, eurCompact, monthLong, periodOf } from "../lib/format";
+import { count, eur, eurCompact, monthLong, periodOf } from "../lib/format";
 import { useMapGeometry } from "../lib/geo";
 import { mapColours } from "../lib/scale";
 
-export function ProfilePage({ tab }: { tab: "pregled" | "prejemniki" }) {
+const TABS = [
+  { id: "pregled", label: "Pregled" },
+  { id: "prejemniki", label: "Prejemniki" },
+  { id: "volitve", label: "Volitve" },
+  { id: "primerjava", label: "Primerjava" },
+] as const;
+
+export type Tab = (typeof TABS)[number]["id"];
+
+export function ProfilePage({ tab }: { tab: Tab }) {
   const { sifra = "" } = useParams();
   const sel = useSelection();
   const location = useLocation();
@@ -39,28 +45,33 @@ export function ProfilePage({ tab }: { tab: "pregled" | "prejemniki" }) {
       Nazaj na zemljevid
     </Link>
   );
+  const naziv = p?.naziv ?? all.data?.find((m) => m.sifra === sifra)?.naziv;
+  // The same place in every state, so the slider is not replaced while it is dragged.
+  const timeline = <Timeline sel={sel} municipality={naziv ? { sifra, naziv } : null} />;
   if (sel.years.error || profile.error)
     return (
       <>
         <div className="head">
-          {back}
-          {sel.years.data && (
-            <FilterRow>
-              <YearSelect sel={sel} />
-            </FilterRow>
-          )}
+          <div>
+            {back}
+            {naziv && <h1>{naziv}</h1>}
+          </div>
         </div>
+        {sel.years.data && timeline}
         <LoadError of={sel.years.error ? sel.years : profile} />
       </>
     );
   if (!p)
     return (
-      <div className="head">
-        <div>
-          {back}
-          <p className="quiet">Nalaganje …</p>
+      <>
+        <div className="head">
+          <div>
+            {back}
+            <p className="quiet">Nalaganje …</p>
+          </div>
         </div>
-      </div>
+        {timeline}
+      </>
     );
 
   // A month from the URL without data (e.g. an old link) counts as no selection.
@@ -82,32 +93,50 @@ export function ProfilePage({ tab }: { tab: "pregled" | "prejemniki" }) {
             <h1>{p.naziv}</h1>
           </div>
         </div>
-        <FilterRow>
-          <YearSelect sel={sel} />
-          <MonthSelect sel={sel} available={available} />
-        </FilterRow>
+        {(tab === "pregled" || tab === "prejemniki") && (
+          <FilterRow>
+            <MonthSelect sel={sel} available={available} />
+          </FilterRow>
+        )}
       </div>
+      {timeline}
 
       <nav className="tabs" aria-label="Pogledi občine">
-        <NavLink to={{ pathname: `/obcine/${sifra}`, search: location.search }} end>
-          Pregled
-        </NavLink>
-        <NavLink to={{ pathname: `/obcine/${sifra}/prejemniki`, search: location.search }}>
-          Prejemniki
-        </NavLink>
+        {TABS.map(({ id, label }) => (
+          <NavLink
+            key={id}
+            to={{
+              pathname: `/obcine/${sifra}${id === "pregled" ? "" : `/${id}`}`,
+              search: location.search,
+            }}
+            end
+          >
+            {label}
+          </NavLink>
+        ))}
       </nav>
 
-      {tab === "prejemniki" ? (
+      {tab === "prejemniki" && (
         <Recipients sifra={p.sifra} year={p.year} month={month} time={time} map={map} />
-      ) : (
+      )}
+      {tab === "volitve" && <Elections sifra={p.sifra} year={p.year} sel={sel} />}
+      {tab === "primerjava" && <Comparison sifra={p.sifra} year={p.year} />}
+      {tab === "pregled" && (
         <div className={profile.loading ? "stale" : undefined}>
           <Figures label="Povzetek">
             <Figure label={`Poraba, ${time}`} value={eurCompact(shown.spending)} />
+            {p.residents !== null && (
+              <Figure
+                label={`Poraba na prebivalca, ${time}`}
+                value={eur(shown.spending / p.residents)}
+              />
+            )}
             <Figure
               label={`Povprečna poraba na mesec, ${p.year}`}
               value={eurCompact(p.totals.spending / p.totals.months)}
             />
             <Figure label={`Število vseh plačil, ${time}`} value={count(shown.payments)} />
+            {p.residents !== null && <Figure label="Prebivalci" value={count(p.residents)} />}
             {p.totals.months < 12 && (
               <Figure label="Meseci s podatki" value={`${p.totals.months} od 12`} />
             )}

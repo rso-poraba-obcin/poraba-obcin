@@ -28,6 +28,9 @@ class MonthSummaryRow(Base):
     salary: Mapped[Decimal] = mapped_column(Money)
     tax: Mapped[Decimal] = mapped_column(Money)
     own: Mapped[Decimal] = mapped_column(Money)
+    # The part of `spending` paid to builders, and the version of the rule that found them
+    construction: Mapped[Decimal | None] = mapped_column(Money)
+    construction_rule: Mapped[str | None] = mapped_column(String(16))
     spending_count: Mapped[int] = mapped_column(Integer)
     recipient_count: Mapped[int] = mapped_column(Integer)
     source_sha256: Mapped[str] = mapped_column(String(64))

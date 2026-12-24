@@ -316,3 +316,24 @@ def _in_one_town(
     words = f" {street_key(name)} "
     named = [p for p in by_postcode.values() if f" {street_key(p.post.split(' - ')[0])} " in words]
     return named[0] if len(named) == 1 else None
+
+
+# --------------------------------------------------------------------------- population
+
+
+@dataclass(frozen=True)
+class PopulationCount:
+    sifra: str
+    counted_on: date  # 1 January or 1 July
+    residents: int
+    area_km2: float
+
+
+@dataclass(frozen=True)
+class PopulationState:
+    """The newest numbers in short."""
+
+    counted_on: date
+    municipalities: int
+    residents: int
+    loaded_at: datetime

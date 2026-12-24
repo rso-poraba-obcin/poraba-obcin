@@ -13,11 +13,13 @@ from sqlalchemy import event, text
 
 from poraba_common.db import Base, Database
 from reference_ingest.adapters import tables
+from reference_ingest.adapters.population import SqlPopulation
 from reference_ingest.adapters.repository import SqlRecipients, SqlRegister
 from reference_ingest.domain import (
     Location,
     Outcome,
     Place,
+    PopulationCount,
     Recipient,
     RegisterLoad,
     Source,
@@ -137,3 +139,20 @@ async def test_geoapify_answers_and_usage(db):
     await repo.save([(NEW, Outcome(Status.LOCATED, HERE))])
     await repo.match_all_again()
     assert [u.recipient for u in await repo.next_unmatched(10)] == [NEW]
+
+
+async def test_population_is_replaced_and_every_year_has_its_latest_count(db):
+    repo, loaded = SqlPopulation(db), datetime(2026, 12, 24, tzinfo=UTC)
+    assert await repo.state() is None and await repo.yearly(2016) == {}
+    old = PopulationCount("061", date(2015, 7, 1), 1, 275)
+    await repo.replace([old], loaded)
+    january, july = date(2025, 1, 1), date(2025, 7, 1)
+    counts = [
+        PopulationCount(sifra, day, n, 10.0)
+        for day, n in ((january, 100), (july, 110), (date(2026, 1, 1), 120))
+        for sifra in ("061", "070")
+    ]
+    await repo.replace([old, *counts], loaded)
+    state = await repo.state()
+    assert (state.counted_on, state.municipalities, state.residents) == (date(2026, 1, 1), 2, 240)
+    assert list(await repo.yearly(2016)) == [july, date(2026, 1, 1)]

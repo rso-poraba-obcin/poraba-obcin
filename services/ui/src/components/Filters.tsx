@@ -48,25 +48,6 @@ export function useSelection() {
 
 export type Selection = ReturnType<typeof useSelection>;
 
-export function YearSelect({ sel }: { sel: Selection }) {
-  return (
-    <label className="field">
-      <span>Leto</span>
-      <select
-        value={sel.year ?? ""}
-        disabled={!sel.year}
-        onChange={(e) => sel.setYear(Number(e.target.value))}
-      >
-        {[...(sel.years.data ?? [])].reverse().map((y) => (
-          <option key={y.year} value={y.year}>
-            {y.year}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
 export function MonthSelect({ sel, available }: { sel: Selection; available: Set<number> }) {
   return (
     <label className="field">

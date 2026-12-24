@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "reference-ingest",
-    "description": "Locates the organisations that municipalities pay. Addresses are looked up in the GURS address register, the rest at Geoapify. Individuals are neither stored nor located. Other services read the locations over gRPC (`poraba.reference.v1.Geocoding`).",
+    "description": "Locates the organisations that municipalities pay. Addresses are looked up in the GURS address register, the rest at Geoapify. Individuals are neither stored nor located. Also keeps the population of the municipalities, from SURS. Other services read both over gRPC (`poraba.reference.v1.Geocoding` and `poraba.reference.v1.Population`).",
     "version": "0.1.0"
   },
   "paths": {
@@ -586,6 +586,147 @@
         }
       }
     },
+    "/api/v1/population": {
+      "get": {
+        "tags": [
+          "population"
+        ],
+        "summary": "The population numbers in use",
+        "operationId": "get_population_api_v1_population_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationOut"
+                },
+                "example": {
+                  "counted_on": "2026-07-01",
+                  "municipalities": 212,
+                  "residents": 2138751,
+                  "loaded_at": "2026-12-24T16:00:00Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "the population is not loaded yet",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/population/refresh": {
+      "post": {
+        "tags": [
+          "population"
+        ],
+        "summary": "Ask SURS for new numbers now",
+        "description": "Happens by itself every `SURS_REFRESH_HOURS`. If it fails, the old numbers stay.",
+        "operationId": "refresh_population_api_v1_population_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationOut"
+                },
+                "example": {
+                  "counted_on": "2026-07-01",
+                  "municipalities": 212,
+                  "residents": 2138751,
+                  "loaded_at": "2026-12-24T16:00:00Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population/refresh"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "SURS Unavailable": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "SURS Unavailable",
+                      "status": 502,
+                      "detail": "SURS does not answer: ConnectError",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population/refresh"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/imports": {
       "post": {
         "tags": [
@@ -982,6 +1123,52 @@
         ],
         "title": "ImportState"
       },
+      "PopulationOut": {
+        "properties": {
+          "counted_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Counted On",
+            "description": "Day of the newest numbers, 1 January or 1 July",
+            "examples": [
+              "2026-07-01"
+            ]
+          },
+          "municipalities": {
+            "type": "integer",
+            "title": "Municipalities",
+            "description": "Municipalities with a number",
+            "examples": [
+              212
+            ]
+          },
+          "residents": {
+            "type": "integer",
+            "title": "Residents",
+            "description": "People in all of them",
+            "examples": [
+              2138751
+            ]
+          },
+          "loaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Loaded At",
+            "description": "When SURS was last asked, UTC",
+            "examples": [
+              "2026-12-24T16:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "counted_on",
+          "municipalities",
+          "residents",
+          "loaded_at"
+        ],
+        "title": "PopulationOut"
+      },
       "Problem": {
         "properties": {
           "type": {
@@ -1359,6 +1546,10 @@
     {
       "name": "register",
       "description": "GURS address register"
+    },
+    {
+      "name": "population",
+      "description": "Population of the municipalities, from SURS"
     },
     {
       "name": "imports",

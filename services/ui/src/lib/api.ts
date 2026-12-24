@@ -10,6 +10,8 @@ export interface Totals {
   salary: number;
   tax: number;
   own: number;
+  /** The part of `spending` paid to builders. */
+  construction: number;
   spending_share: number;
 }
 
@@ -22,6 +24,8 @@ export interface Year {
 export interface Municipality {
   sifra: string;
   naziv: string;
+  /** null = not known at the moment */
+  residents: number | null;
   totals: Totals | null;
 }
 
@@ -29,8 +33,27 @@ export interface Profile {
   sifra: string;
   naziv: string;
   year: number;
+  residents: number | null;
   totals: Totals;
   months: { period: string; totals: Totals }[];
+}
+
+export interface TypicalYear {
+  spending_per_resident: number | null;
+  construction_per_resident: number | null;
+  /** Against the same months of the year before, 0.1 = 10% more. */
+  spending_change: number | null;
+  construction_change: number | null;
+}
+
+export interface YearOfMunicipality extends TypicalYear {
+  year: number;
+  months: number;
+  residents: number | null;
+  spending: number;
+  construction: number;
+  /** The median of all municipalities. */
+  typical: TypicalYear;
 }
 
 export interface Recipient {
@@ -84,8 +107,13 @@ export class ApiError extends Error {
   }
 }
 
-async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  const res = await fetch(url, { signal });
+async function getJson<T>(url: string, body: string | null, signal: AbortSignal): Promise<T> {
+  const res = await fetch(
+    url,
+    body === null
+      ? { signal }
+      : { signal, body, method: "POST", headers: { "Content-Type": "application/json" } },
+  );
   if (!res.ok) {
     // Services answer errors with RFC 7807 problem+json; nginx with HTML when they are down.
     const problem = await res.json().catch(() => null);
@@ -102,7 +130,24 @@ export interface Loadable<T> {
 }
 
 /** GET `url` (null = not yet). Keeps the previous data while the next request runs. */
-export function useGet<T>(url: string | null): Loadable<T> {
+export const useGet = <T>(url: string | null) => useJson<T>(url, null);
+
+/** GraphQL answers errors with 200 and a list, so they are turned into an ApiError here. */
+export function useGraphql<T>(query: string, variables: Record<string, unknown>): Loadable<T> {
+  const answer = useJson<{ data: T | null; errors?: { message: string }[] }>(
+    "/api/graphql",
+    JSON.stringify({ query, variables }),
+  );
+  const problem = answer.data?.errors?.[0];
+  return {
+    ...answer,
+    data: problem ? null : (answer.data?.data ?? null),
+    error: answer.error ?? (problem ? new ApiError(500, problem.message) : null),
+  };
+}
+
+/** GET, or POST if there is a body. */
+function useJson<T>(url: string | null, body: string | null): Loadable<T> {
   const [state, setState] = useState<{ data: T | null; error: Error | null; loading: boolean }>({
     data: null,
     error: null,
@@ -114,7 +159,7 @@ export function useGet<T>(url: string | null): Loadable<T> {
     if (url === null) return;
     const abort = new AbortController();
     setState((s) => ({ ...s, loading: true }));
-    getJson<T>(url, abort.signal).then(
+    getJson<T>(url, body, abort.signal).then(
       (data) => {
         if (!abort.signal.aborted) setState({ data, error: null, loading: false });
       },
@@ -123,7 +168,7 @@ export function useGet<T>(url: string | null): Loadable<T> {
       },
     );
     return () => abort.abort();
-  }, [url, attempt]);
+  }, [url, body, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...state, reload };
@@ -134,6 +179,7 @@ export const urls = {
   years: () => `${API}/years`,
   municipalities: (year: number) => `${API}/municipalities?year=${year}`,
   profile: (sifra: string, year: number) => `${API}/municipalities/${sifra}?year=${year}`,
+  municipalityYears: (sifra: string) => `${API}/municipalities/${sifra}/years`,
   recipients: (sifra: string, year: number, month: number | null, limit: number) =>
     `${API}/municipalities/${sifra}/recipients?year=${year}&limit=${limit}` +
     (month ? `&month=${month}` : ""),

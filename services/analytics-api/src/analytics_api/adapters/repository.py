@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 
-from sqlalchemy import Select, delete, func, insert, select
+from sqlalchemy import Select, delete, func, insert, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import aliased
 
+from analytics_api import builders
 from analytics_api.adapters.tables import MonthRecipientRow, MonthSummaryRow
 from analytics_api.domain import (
     MonthTotals,
@@ -12,6 +15,7 @@ from analytics_api.domain import (
     RecipientSpending,
     Totals,
     YearCoverage,
+    YearSpending,
 )
 from poraba_common.db import Database
 from poraba_common.events import Category, Envelope, TransactionsMonthReplaced
@@ -28,11 +32,12 @@ def _totals_columns():
         func.sum(S.salary).label("salary"),
         func.sum(S.tax).label("tax"),
         func.sum(S.own).label("own"),
+        func.coalesce(func.sum(S.construction), 0).label("construction"),
     )
 
 
 def _totals(r) -> Totals:
-    return Totals(r.months, r.payments, r.gross, r.spending, r.salary, r.tax, r.own)
+    return Totals(r.months, r.payments, r.gross, r.spending, r.salary, r.tax, r.own, r.construction)
 
 
 class SqlAnalytics:
@@ -66,6 +71,10 @@ class SqlAnalytics:
                 "salary": p.totals[Category.SALARY].amount,
                 "tax": p.totals[Category.TAX].amount,
                 "own": p.totals[Category.OWN].amount,
+                "construction": sum(
+                    (r.amount for r in p.recipients if builders.is_builder(r.name)), Decimal(0)
+                ),
+                "construction_rule": builders.rule_version(),
                 "spending_count": p.totals[Category.SPENDING].count,
                 "recipient_count": len(p.recipients),
                 "source_sha256": p.source_sha256,
@@ -101,6 +110,45 @@ class SqlAnalytics:
                 )
         return True
 
+    async def count_construction(self) -> int:
+        """Find the builders again in months counted with another rule. Returns how many months.
+
+        One replica does it, the others find nothing left.
+        """
+        version, R = builders.rule_version(), MonthRecipientRow
+        outdated = or_(S.construction_rule.is_(None), S.construction_rule != version)
+        async with self.db.session() as s, s.begin():
+            await s.execute(select(func.pg_advisory_xact_lock(func.hashtext("construction"))))
+            if not await s.scalar(select(func.count()).where(outdated)):
+                return 0
+            names = (await s.scalars(select(R.name).distinct())).all()
+            found = [{"name": n} for n in names if builders.is_builder(n)]
+            await s.execute(text("CREATE TEMP TABLE builder (name text) ON COMMIT DROP"))
+            if found:
+                await s.execute(text("INSERT INTO builder VALUES (:name)"), found)
+            paid = (
+                select(R.obcina, R.period, func.sum(R.amount).label("amount"))
+                .where(R.name.in_(text("SELECT name FROM builder")))
+                .group_by(R.obcina, R.period)
+                .subquery()
+            )
+            of_month = (
+                select(paid.c.amount)
+                .where(paid.c.obcina == S.obcina, paid.c.period == S.period)
+                .scalar_subquery()
+            )
+            done = await s.execute(
+                update(S)
+                .where(outdated)
+                .values(
+                    construction=func.coalesce(of_month, 0),
+                    construction_rule=version,
+                    updated_at=S.updated_at,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            return done.rowcount
+
     # ------------------------------------------------------------------ read (queries)
 
     async def _all(self, q: Select) -> list:
@@ -129,6 +177,66 @@ class SqlAnalytics:
             .order_by(S.period)
         )
         return [MonthTotals(r.period, _totals(r)) for r in await self._all(q)]
+
+    async def yearly_spending(self) -> list[YearSpending]:
+        """Every year of every municipality, next to the same months of the year before."""
+        before = aliased(S)
+        both = before.obcina.is_not(None)
+
+        def total(column, *only):
+            return func.coalesce(func.sum(column).filter(*only) if only else func.sum(column), 0)
+
+        q = (
+            select(
+                S.obcina,
+                S.year,
+                func.count().label("months"),
+                total(S.spending).label("spending"),
+                total(S.construction).label("construction"),
+                total(S.spending, both).label("spending_same_months"),
+                total(S.construction, both).label("construction_same_months"),
+                func.sum(before.spending).label("spending_before"),
+                func.sum(before.construction).label("construction_before"),
+            )
+            .outerjoin(
+                before,
+                (before.obcina == S.obcina)
+                & (before.year == S.year - 1)
+                & (func.right(before.period, 2) == func.right(S.period, 2)),
+            )
+            .group_by(S.obcina, S.year)
+            .order_by(S.obcina, S.year)
+        )
+        return [YearSpending(**r._mapping) for r in await self._all(q)]
+
+    async def top_recipients(
+        self, obcine: Sequence[str], year: int, limit: int
+    ) -> dict[str, list[RecipientSpending]]:
+        """`recipients` for several municipalities in one query."""
+        R = MonthRecipientRow
+        amount = func.sum(R.amount)
+        place = func.row_number().over(partition_by=R.obcina, order_by=(amount.desc(), R.name))
+        ranked = (
+            select(
+                R.obcina,
+                R.name,
+                func.max(R.address).label("address"),
+                func.sum(R.payment_count).label("payments"),
+                amount.label("amount"),
+                func.count(R.period.distinct()).label("months"),
+                place.label("place"),
+            )
+            .where(R.obcina.in_(obcine), R.year == year)
+            .group_by(R.obcina, R.name)
+            .subquery()
+        )
+        q = select(ranked).where(ranked.c.place <= limit).order_by(ranked.c.obcina, ranked.c.place)
+        found: dict[str, list[RecipientSpending]] = {o: [] for o in obcine}
+        for r in await self._all(q):
+            found[r.obcina].append(
+                RecipientSpending(r.name, r.address, r.payments, r.amount, r.months)
+            )
+        return found
 
     async def recipients(
         self, obcina: str, year: int, limit: int, month: int | None = None
