@@ -10,7 +10,7 @@ Kubernetes API.
 {{- $ctx := dict "root" $ "name" "gateway" }}
 {{- $dns := printf "%s.svc.%s" .Release.Namespace .Values.clusterDomain }}
 {{- /* path under /admin -> service */ -}}
-{{- $admin := dict "ingest" "tzijz-ingest" "processing" "processing" "analytics" "analytics-api" }}
+{{- $admin := dict "ingest" "tzijz-ingest" "processing" "processing" "analytics" "analytics-api" "reference" "reference-ingest" }}
 {{- $config := include "poraba.gatewayRoutes" (dict "root" $ "dns" $dns "admin" $admin) }}
 apiVersion: v1
 kind: ConfigMap

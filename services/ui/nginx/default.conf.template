@@ -71,6 +71,10 @@ server {
     add_header Cache-Control "public, max-age=3600";
   }
 
+  location = /zupani.json {
+    add_header Cache-Control "public, max-age=3600";
+  }
+
   # Client-side routes (/obcine/061) fall back to the app.
   location / {
     add_header Cache-Control "no-cache";

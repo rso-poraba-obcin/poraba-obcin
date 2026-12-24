@@ -1,17 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { Profile } from "../lib/api";
 import { eur, eurTick, monthLong, monthShort, periodOf } from "../lib/format";
 import { niceTicks } from "../lib/scale";
+import { column, useWidth } from "./column";
 import { Tooltip } from "./ui";
 
 const H = 240;
 const M = { top: 12, right: 4, bottom: 26, left: 80 };
-
-/** Column with a slightly rounded top and a square base. */
-function column(x: number, y: number, w: number, h: number): string {
-  const r = Math.min(2, w / 2, h);
-  return `M${x},${y + h}v${-(h - r)}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
-}
 
 /** Spending by month; clicking a month selects it, clicking it again clears the selection.
  *  Always draws all 12 months, so missing ones are visible gaps. */
@@ -24,19 +19,8 @@ export function MonthlyChart({
   selected: number | null;
   onSelect: (month: number | null) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
+  const { box, width } = useWidth();
   const [tip, setTip] = useState<{ i: number; x: number; y: number } | null>(null);
-
-  // Measured before the first paint, so the chart never shows at a wrong width.
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const byPeriod = new Map(profile.months.map((m) => [m.period, m.totals.spending]));
   const months = Array.from({ length: 12 }, (_, i) => {

@@ -1,11 +1,12 @@
-import type { Totals } from "./api";
+import type { Municipality, Totals } from "./api";
 import { count, eur, eurCompact, eurTick, pct, pctRound } from "./format";
 
 export interface Indicator {
   id: string;
   label: string;
   description: string;
-  value: (t: Totals) => number;
+  /** null = cannot be computed, because the number of residents is not known. */
+  value: (t: Totals, residents: number | null) => number | null;
   format: (v: number) => string;
   short: (v: number) => string;
   /** Label on the map legend. */
@@ -21,6 +22,16 @@ export const INDICATORS: Indicator[] = [
     value: (t) => t.spending,
     format: eur,
     short: eurCompact,
+    tick: eurTick,
+  },
+  {
+    id: "na-prebivalca",
+    label: "Poraba na prebivalca",
+    description:
+      "Poraba, deljena s številom prebivalcev: tako so primerljive male in velike občine",
+    value: (t, residents) => (residents ? t.spending / residents : null),
+    format: eur,
+    short: eur,
     tick: eurTick,
   },
   {
@@ -51,6 +62,10 @@ export const INDICATORS: Indicator[] = [
     tick: pctRound,
   },
 ];
+
+/** The value of a municipality; null without data. */
+export const valueOf = (m: Municipality, indicator: Pick<Indicator, "value">) =>
+  m.totals && indicator.value(m.totals, m.residents);
 
 export const findIndicator = (id: string | null) =>
   INDICATORS.find((i) => i.id === id) ?? INDICATORS[0];

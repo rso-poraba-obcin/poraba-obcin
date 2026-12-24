@@ -1,18 +1,20 @@
 # Poraba občin
 
-Platforma, ki iz javnih virov samodejno zajema plačila vseh 212 slovenskih občin (UJP TZIJZ), rezultate lokalnih volitev in demografske podatke ter jih poveže. Izračuna kazalnike, kot so poraba na prebivalca, koncentracija plačil in delež novih dobaviteljev po menjavi župana, in jih prikaže na interaktivnem zemljevidu občin.
+Platforma, ki iz javnih virov samodejno zajema plačila vseh 212 slovenskih občin (UJP TZIJZ), rezultate lokalnih volitev in demografske podatke ter jih poveže. Izračuna kazalnike, kot so poraba na prebivalca, sestava plačil in spremembe porabe v letih volitev, in jih prikaže na interaktivnem zemljevidu občin.
 
 Projekt pri predmetu Računalniške storitve v oblaku (UL FRI, 2026/27).
 
 ## Mikrostoritve
 
 - **tzijz-ingest**: zajem plačil občin iz UJP TZIJZ
-- **reference-ingest**: volitve, župani, registri podjetij, prebivalstvo
+- **reference-ingest**: lokacije prejemnikov plačil (register naslovov GURS, Geoapify) in prebivalstvo občin (SURS)
 - **processing**: čiščenje podatkov in prepoznavanje dobaviteljev
 - **analytics-api**: agregati in kazalniki za prikaz
 - **UI**: spletna aplikacija z zemljevidom (React)
 
-Delujejo **tzijz-ingest**, **processing**, **analytics-api** in **UI**; **reference-ingest** je v načrtu.
+Delujejo vse. Lokacije iz **reference-ingest** prikazuje zavihek *Prejemniki* na strani občine, prebivalstvo pa je osnova za porabo na prebivalca. analytics-api oboje bere prek gRPC.
+
+Zavihek *Primerjava* bere podobne občine z eno gnezdeno poizvedbo GraphQL (`/api/graphql`, v brskalniku se odpre GraphiQL). Vse ostalo je REST.
 
 ## Struktura repozitorija
 
@@ -44,6 +46,7 @@ docker compose watch              # (neobvezno) sprotno sinhroniziranje kode in 
 | tzijz-ingest (OpenAPI) | http://localhost:8001/docs |
 | processing (OpenAPI) | http://localhost:8002/docs |
 | analytics-api (OpenAPI) | http://localhost:8003/docs |
+| reference-ingest (OpenAPI) | http://localhost:8004/docs |
 | Grafana (Prometheus + Loki) | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | NATS monitoring | http://localhost:8222 |
@@ -96,11 +99,12 @@ Na Kubernetesu je pred storitvami API gateway (Traefik): poti, HTTPS, gesla za a
 ### Izpadi in obremenitev
 
 - [docs/odpornost.md](docs/odpornost.md): kaj deluje ob izpadu posameznega dela in demo `scripts/demo-outage.ps1`.
+- [docs/geolokacija.md](docs/geolokacija.md): kako aplikacija najde lokacije prejemnikov plačil in kako natančno.
 - [docs/obremenitveni-test.md](docs/obremenitveni-test.md): test s k6, ozko grlo in primerjava pred popravkom in po njem.
 
 ### Dokumentacija API
 
-Specifikacije OpenAPI vseh treh storitev so v mapi [docs/api](docs/api): oblika zahtev in odgovorov, primeri in napake. Odpreš jih lahko v orodju Swagger Editor ali Postman. Ko storitev teče, je ista dokumentacija na naslovu `/docs` (tabela zgoraj).
+Specifikacije OpenAPI vseh štirih storitev so v mapi [docs/api](docs/api): oblika zahtev in odgovorov, primeri in napake. Odpreš jih lahko v orodju Swagger Editor ali Postman. Ko storitev teče, je ista dokumentacija na naslovu `/docs` (tabela zgoraj).
 
 Po spremembi končne točke datoteke ustvari znova, sicer CI javi napako:
 

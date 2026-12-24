@@ -3,7 +3,7 @@ name = "analytics-api"
 version = "0.1.0"
 description = "Read side: aggregates of municipal spending for the UI (map, profiles)"
 requires-python = ">=3.13"
-dependencies = ["poraba-common"]
+dependencies = ["poraba-common", "strawberry-graphql>=0.349"]
 
 [tool.uv.sources]
 poraba-common = { workspace = true }

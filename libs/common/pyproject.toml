@@ -19,6 +19,7 @@ dependencies = [
     "azure-storage-blob[aio]>=12.24",
     "grpcio>=1.68",
     "grpcio-health-checking>=1.68",
+    "protobuf>=7.36",
 ]
 
 [project.scripts]

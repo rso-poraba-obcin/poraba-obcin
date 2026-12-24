@@ -1,35 +1,35 @@
 import { useMemo } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
-import {
-  FilterRow,
-  MonthSelect,
-  useSelection,
-  withoutMonth,
-  YearSelect,
-} from "../components/Filters";
+import { Link, NavLink, useLocation, useParams } from "react-router-dom";
+import { Comparison } from "../components/Comparison";
+import { Elections } from "../components/Elections";
+import { FilterRow, MonthSelect, useSelection, withoutMonth } from "../components/Filters";
 import { MonthlyChart } from "../components/MonthlyChart";
 import { Outline } from "../components/Outline";
 import { Payments } from "../components/Payments";
+import { Recipients } from "../components/Recipients";
 import { Structure } from "../components/Structure";
+import { Timeline } from "../components/Timeline";
 import { Figure, Figures, LoadError } from "../components/ui";
-import { urls, useGet, type Municipality, type Profile, type Recipient } from "../lib/api";
-import { count, eur, eurCompact, monthLong, pct, periodOf } from "../lib/format";
+import { urls, useGet, type Municipality, type Profile } from "../lib/api";
+import { count, eur, eurCompact, monthLong, periodOf } from "../lib/format";
 import { useMapGeometry } from "../lib/geo";
-import { readableAddress, readableName } from "../lib/names";
 import { mapColours } from "../lib/scale";
 
-const TOP = 15;
-/** UJP hides the names of private individuals behind this one label. */
-const PRIVATE_PERSON = "FIZIČNA OSEBA";
+const TABS = [
+  { id: "pregled", label: "Pregled" },
+  { id: "prejemniki", label: "Prejemniki" },
+  { id: "volitve", label: "Volitve" },
+  { id: "primerjava", label: "Primerjava" },
+] as const;
 
-export function ProfilePage() {
+export type Tab = (typeof TABS)[number]["id"];
+
+export function ProfilePage({ tab }: { tab: Tab }) {
   const { sifra = "" } = useParams();
   const sel = useSelection();
-  const search = withoutMonth(useLocation().search);
+  const location = useLocation();
+  const search = withoutMonth(location.search);
   const profile = useGet<Profile>(sel.year ? urls.profile(sifra, sel.year) : null);
-  const recipients = useGet<Recipient[]>(
-    sel.year ? urls.recipients(sifra, sel.year, sel.month, TOP) : null,
-  );
 
   // The outline has the colour this municipality has on the map the reader came from.
   const { map } = useMapGeometry();
@@ -45,28 +45,33 @@ export function ProfilePage() {
       Nazaj na zemljevid
     </Link>
   );
+  const naziv = p?.naziv ?? all.data?.find((m) => m.sifra === sifra)?.naziv;
+  // The same place in every state, so the slider is not replaced while it is dragged.
+  const timeline = <Timeline sel={sel} municipality={naziv ? { sifra, naziv } : null} />;
   if (sel.years.error || profile.error)
     return (
       <>
         <div className="head">
-          {back}
-          {sel.years.data && (
-            <FilterRow>
-              <YearSelect sel={sel} />
-            </FilterRow>
-          )}
+          <div>
+            {back}
+            {naziv && <h1>{naziv}</h1>}
+          </div>
         </div>
+        {sel.years.data && timeline}
         <LoadError of={sel.years.error ? sel.years : profile} />
       </>
     );
   if (!p)
     return (
-      <div className="head">
-        <div>
-          {back}
-          <p className="quiet">Nalaganje …</p>
+      <>
+        <div className="head">
+          <div>
+            {back}
+            <p className="quiet">Nalaganje …</p>
+          </div>
         </div>
-      </div>
+        {timeline}
+      </>
     );
 
   // A month from the URL without data (e.g. an old link) counts as no selection.
@@ -78,7 +83,6 @@ export function ProfilePage() {
   const time = selected ? monthLong(selected.period) : `${p.year}`;
   const available = new Set(p.months.map((m) => Number(m.period.slice(5))));
 
-  const largest = recipients.data?.[0]?.amount || 1;
   return (
     <>
       <div className="head">
@@ -89,83 +93,71 @@ export function ProfilePage() {
             <h1>{p.naziv}</h1>
           </div>
         </div>
-        <FilterRow>
-          <YearSelect sel={sel} />
-          <MonthSelect sel={sel} available={available} />
-        </FilterRow>
+        {(tab === "pregled" || tab === "prejemniki") && (
+          <FilterRow>
+            <MonthSelect sel={sel} available={available} />
+          </FilterRow>
+        )}
       </div>
+      {timeline}
 
-      <div className={profile.loading ? "stale" : undefined}>
-        <Figures label="Povzetek">
-          <Figure label={`Poraba, ${time}`} value={eurCompact(shown.spending)} />
-          <Figure
-            label={`Povprečna poraba na mesec, ${p.year}`}
-            value={eurCompact(p.totals.spending / p.totals.months)}
-          />
-          <Figure label={`Število vseh plačil, ${time}`} value={count(shown.payments)} />
-          {p.totals.months < 12 && (
-            <Figure label="Meseci s podatki" value={`${p.totals.months} od 12`} />
-          )}
-        </Figures>
+      <nav className="tabs" aria-label="Pogledi občine">
+        {TABS.map(({ id, label }) => (
+          <NavLink
+            key={id}
+            to={{
+              pathname: `/obcine/${sifra}${id === "pregled" ? "" : `/${id}`}`,
+              search: location.search,
+            }}
+            end
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
 
-        <div className="two">
-          <section className="section">
-            <h2>Poraba po mesecih, {p.year}</h2>
-            <p className="note">Kliknite mesec za njegova plačila</p>
-            <MonthlyChart profile={p} selected={month} onSelect={sel.setMonth} />
-          </section>
-          <section className="section">
-            <h2>Sestava vseh plačil, {time}</h2>
-            <p className="note">Poraba je brez plač, davkov in prenosov na lastne račune</p>
-            <Structure totals={shown} />
-          </section>
+      {tab === "prejemniki" && (
+        <Recipients sifra={p.sifra} year={p.year} month={month} time={time} map={map} />
+      )}
+      {tab === "volitve" && <Elections sifra={p.sifra} year={p.year} sel={sel} />}
+      {tab === "primerjava" && <Comparison sifra={p.sifra} year={p.year} />}
+      {tab === "pregled" && (
+        <div className={profile.loading ? "stale" : undefined}>
+          <Figures label="Povzetek">
+            <Figure label={`Poraba, ${time}`} value={eurCompact(shown.spending)} />
+            {p.residents !== null && (
+              <Figure
+                label={`Poraba na prebivalca, ${time}`}
+                value={eur(shown.spending / p.residents)}
+              />
+            )}
+            <Figure
+              label={`Povprečna poraba na mesec, ${p.year}`}
+              value={eurCompact(p.totals.spending / p.totals.months)}
+            />
+            <Figure label={`Število vseh plačil, ${time}`} value={count(shown.payments)} />
+            {p.residents !== null && <Figure label="Prebivalci" value={count(p.residents)} />}
+            {p.totals.months < 12 && (
+              <Figure label="Meseci s podatki" value={`${p.totals.months} od 12`} />
+            )}
+          </Figures>
+
+          <div className="two">
+            <section className="section">
+              <h2>Poraba po mesecih, {p.year}</h2>
+              <p className="note">Kliknite mesec za njegova plačila</p>
+              <MonthlyChart profile={p} selected={month} onSelect={sel.setMonth} />
+            </section>
+            <section className="section">
+              <h2>Sestava vseh plačil, {time}</h2>
+              <p className="note">Poraba je brez plač, davkov in prenosov na lastne račune</p>
+              <Structure totals={shown} />
+            </section>
+          </div>
+
+          {selected && <Payments key={selected.period} sifra={p.sifra} period={selected.period} />}
         </div>
-
-        {selected && <Payments key={selected.period} sifra={p.sifra} period={selected.period} />}
-
-        <section className={recipients.loading ? "section stale" : "section"}>
-          <h2>Največji prejemniki, {time}</h2>
-          <p className="note">
-            Prvih {TOP} po znesku. Vključene so tudi banke; natančnejši namen pri velikem delu teh
-            plačil v podatkih UJP ni naveden.
-          </p>
-          {recipients.error ? (
-            <LoadError of={recipients} />
-          ) : (
-            <div className="scroll">
-              <table className="recipients">
-                <thead>
-                  <tr>
-                    <th>Prejemnik</th>
-                    <th className="num">Plačila</th>
-                    <th className="num">Znesek</th>
-                    <th className="num">Delež porabe</th>
-                    <th aria-hidden="true" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {recipients.data?.map((r) => (
-                    <tr key={r.name}>
-                      <td title={r.name}>
-                        {r.name === PRIVATE_PERSON ? "Fizične osebe skupaj" : readableName(r.name)}
-                        {r.address && r.name !== PRIVATE_PERSON && (
-                          <small>{readableAddress(r.address)}</small>
-                        )}
-                      </td>
-                      <td className="num">{count(r.payments)}</td>
-                      <td className="num">{eur(r.amount)}</td>
-                      <td className="num">{pct(r.share)}</td>
-                      <td className="bar" aria-hidden="true">
-                        <i style={{ width: `${(Math.max(0, r.amount) / largest) * 100}%` }} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+      )}
     </>
   );
 }

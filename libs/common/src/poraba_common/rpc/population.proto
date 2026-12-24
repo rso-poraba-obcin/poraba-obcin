@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package poraba.reference.v1;
+
+// How many people live in the municipalities. Served by reference-ingest, source SURS.
+// After a change run: python scripts/generate_grpc.py
+service Population {
+  // Every year since the first one in the payments. UNAVAILABLE until SURS was read once.
+  rpc ListPopulation(ListPopulationRequest) returns (ListPopulationResponse);
+}
+
+message ListPopulationRequest {}
+
+message ListPopulationResponse {
+  repeated PopulationYear years = 1;  // oldest first
+}
+
+message PopulationYear {
+  int32 year = 1;
+  string counted_on = 2;  // 1 July of the year, or 1 January if July is not published yet
+  repeated MunicipalityPopulation municipalities = 3;
+}
+
+message MunicipalityPopulation {
+  string sifra = 1;  // SURS code, e.g. "061"
+  int32 residents = 2;
+  double area_km2 = 3;
+}

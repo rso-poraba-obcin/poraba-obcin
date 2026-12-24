@@ -26,7 +26,10 @@ export function App() {
         <Routes>
           <Route path="/" element={<MapPage />} />
           <Route path="/obcine" element={<ListPage />} />
-          <Route path="/obcine/:sifra" element={<ProfilePage />} />
+          <Route path="/obcine/:sifra" element={<ProfilePage tab="pregled" />} />
+          <Route path="/obcine/:sifra/prejemniki" element={<ProfilePage tab="prejemniki" />} />
+          <Route path="/obcine/:sifra/volitve" element={<ProfilePage tab="volitve" />} />
+          <Route path="/obcine/:sifra/primerjava" element={<ProfilePage tab="primerjava" />} />
           <Route
             path="*"
             element={
@@ -42,9 +45,11 @@ export function App() {
       </main>
       <footer className="wrap">
         <p>
-          Viri: plačila <a href="https://www.ujp.gov.si">UJP, TZIJZ</a> · meje občin{" "}
-          <a href="https://www.e-prostor.gov.si">GURS, Register prostorskih enot</a> · sorodno
-          orodje <a href="https://erar.si">Erar (KPK)</a>
+          Viri: plačila <a href="https://www.ujp.gov.si">UJP, TZIJZ</a> · meje občin in naslovi{" "}
+          <a href="https://www.e-prostor.gov.si">GURS</a> · volitve{" "}
+          <a href="https://www.dvk-rs.si">DVK</a> · prebivalci{" "}
+          <a href="https://www.stat.si">SURS</a> · sorodno orodje{" "}
+          <a href="https://erar.si">Erar (KPK)</a>
         </p>
       </footer>
     </>

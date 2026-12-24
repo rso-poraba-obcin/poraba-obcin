@@ -1,5 +1,6 @@
 import io
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -94,6 +95,20 @@ def test_parse_rejects_unknown_file():
 )
 def test_classification_rules(recipient, purpose, expected):
     assert Classifier("OBČINA RIBNICA")(_payment(recipient, purpose)) is expected
+
+
+@pytest.mark.parametrize(
+    ("account", "purpose", "expected"),
+    [
+        ("SI56011007777000059", "DRUGO", Category.OWN),
+        ("SI56 0110 0777 7000 059", "ODPLAČILO POSOJILA", Category.OWN),
+        ("SI56011007777000059", "PLAČILO OBRESTI", Category.SPENDING),
+        ("SI56011006300109972", "DRUGO", Category.SPENDING),  # another account of the state
+    ],
+)
+def test_money_kept_at_the_treasury_is_not_spent(account, purpose, expected):
+    payment = replace(_payment("ZAKLADNIŠKI PODRAČUN DRŽAVE", purpose), account=account)
+    assert Classifier("OBČINA RIBNICA")(payment) is expected
 
 
 def test_summary_totals_and_recipients():

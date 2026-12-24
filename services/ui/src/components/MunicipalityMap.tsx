@@ -2,7 +2,7 @@ import { memo, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Municipality } from "../lib/api";
 import type { MapGeometry } from "../lib/geo";
-import type { Indicator } from "../lib/indicators";
+import { valueOf, type Indicator } from "../lib/indicators";
 import { areaColour, spacedTicks, type MapColours } from "../lib/scale";
 import { Tooltip } from "./ui";
 
@@ -64,6 +64,7 @@ export function MunicipalityMap({
   const codeAt = (e: React.MouseEvent) => (e.target as SVGElement).dataset.sifra ?? null;
   const shape = hovered ? map.shapes.find((s) => s.sifra === hovered) : undefined;
   const item = hovered ? items.find((m) => m.sifra === hovered) : undefined;
+  const value = item ? valueOf(item, indicator) : null;
 
   return (
     <div className="map">
@@ -71,9 +72,7 @@ export function MunicipalityMap({
         <h2>{title}</h2>
         <p>{indicator.description}</p>
         <div className="legend-ramp" style={{ background: GRADIENT }}>
-          {item?.totals && (
-            <i style={{ left: `${scale.position(indicator.value(item.totals)) * 100}%` }} />
-          )}
+          {value !== null && <i style={{ left: `${scale.position(value) * 100}%` }} />}
         </div>
         <div className="legend-ticks">
           {spacedTicks(scale).map((t) => (
@@ -121,9 +120,7 @@ export function MunicipalityMap({
 
       {pointer && item && (
         <Tooltip {...pointer}>
-          <strong>
-            {item.totals ? indicator.format(indicator.value(item.totals)) : "Ni podatkov"}
-          </strong>
+          <strong>{value === null ? "Ni podatkov" : indicator.format(value)}</strong>
           <span>{item.naziv}</span>
         </Tooltip>
       )}

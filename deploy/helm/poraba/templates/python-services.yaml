@@ -75,6 +75,14 @@ spec:
                   name: {{ include "poraba.secretName" $ }}
                   key: blob-connection-string
             {{- end }}
+            {{- range $variable, $key := $svc.secretEnv }}
+            - name: {{ $variable }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "poraba.secretName" $ }}
+                  key: {{ $key }}
+                  optional: true
+            {{- end }}
           volumeMounts: &mounts
             - name: config
               mountPath: /etc/poraba
@@ -92,6 +100,10 @@ spec:
           ports:
             - name: http
               containerPort: 8000
+            {{- if $svc.grpc }}
+            - name: grpc
+              containerPort: 50051
+            {{- end }}
           # Rolling update: keep answering while the cluster stops routing requests to this pod.
           lifecycle:
             preStop:
@@ -132,4 +144,9 @@ spec:
     - name: http
       port: 8000
       targetPort: http
+    {{- if $svc.grpc }}
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+    {{- end }}
 {{- end }}

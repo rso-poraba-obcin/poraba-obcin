@@ -61,6 +61,8 @@ def configure_logging(service_name: str, level: str = "INFO", json: bool = True)
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
     # The Azure SDK logs every blob request with all headers at INFO: pure noise.
     logging.getLogger("azure.core.pipeline.policies.http_logging_policy").setLevel(logging.WARNING)
+    # httpx logs every request with its full URL at INFO, which would include API keys.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     _configured = True
 
 

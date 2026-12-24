@@ -17,7 +17,8 @@ image:
 # (dev only), or `existingSecret` names one that was created outside Helm (prod). Keys:
 #   postgres-password, service-db-password, blob-connection-string,
 #   grafana-admin-password (only with monitoring and without monitoring.grafana.anonymousAdmin),
-#   gateway-admins, gateway-readers (only with gateway: accounts as `htpasswd` writes them)
+#   gateway-admins, gateway-readers (only with gateway: accounts as `htpasswd` writes them),
+#   geoapify-api-key (optional: without it, addresses missing in the register wait)
 # Passwords end up inside database URLs, so use only letters, digits, "-" and "_".
 secrets:
   existingSecret: ""
@@ -28,11 +29,14 @@ secrets:
   # Passwords of the accounts `admin` and `reader` for /admin/ on the gateway
   gatewayAdminPassword: ""
   gatewayReaderPassword: ""
+  geoapifyApiKey: ""
 
 # Python services. All of them come from docker/python/Dockerfile and run the same way:
 # port 8000, /health/live, /health/ready, own database, migrations in an init container.
 #   database  name of the service's own database (its role is <database>_svc)
 #   blob      true if the service reads or writes the raw file archive
+#   grpc      true if the service also has a gRPC server, on port 50051
+#   secretEnv optional secrets of this service only: environment variable -> key in the Secret
 #   config    service parameters, see docs/configuration.md (names in lower case)
 services:
   tzijz-ingest:
@@ -64,6 +68,19 @@ services:
     resources:
       requests: { cpu: 50m, memory: 128Mi }
       limits: { memory: 256Mi }
+
+  reference-ingest:
+    # Keep 1: the worker that locates recipients and a running import live in one pod.
+    replicas: 1
+    database: reference_ingest
+    blob: true
+    grpc: true
+    secretEnv:
+      GEOAPIFY_API_KEY: geoapify-api-key
+    config: {}
+    resources:
+      requests: { cpu: 20m, memory: 128Mi }
+      limits: { memory: 384Mi }
 
 # Parameters that are the same for every Python service.
 commonConfig:

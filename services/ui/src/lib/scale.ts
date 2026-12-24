@@ -1,5 +1,5 @@
 import type { Municipality } from "./api";
-import type { Indicator } from "./indicators";
+import { valueOf, type Indicator } from "./indicators";
 
 /** Colours of the map from low to high. Lightness falls all the way while the hue runs through
  *  yellow, red, violet and blue, which gives many distinguishable steps: a doubling is about
@@ -77,9 +77,10 @@ export interface MapColours {
 }
 
 export function mapColours(items: Municipality[], indicator: Indicator): MapColours {
-  const values = items.flatMap((m) =>
-    m.totals ? [{ sifra: m.sifra, value: indicator.value(m.totals) }] : [],
-  );
+  const values = items.flatMap((m) => {
+    const value = valueOf(m, indicator);
+    return value === null ? [] : [{ sifra: m.sifra, value }];
+  });
   const scale = logScale(values.map((v) => v.value));
   return {
     scale,

@@ -245,6 +245,181 @@ button.plain:disabled {
 .search li[aria-selected="true"] {
   background: var(--raised);
 }
+.tabs {
+  height: 40px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--rule);
+}
+.tabs a {
+  text-decoration: none;
+}
+.tabs + div > .figures {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---------------------------------------------------------------- timeline */
+.timeline {
+  min-height: 88px;
+  margin-bottom: 16px;
+}
+.timeline.sticky {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: var(--page);
+}
+.slider {
+  position: relative;
+  height: 88px;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+  /* A finger moves the slider sideways and still scrolls the page up and down. */
+  touch-action: pan-y;
+}
+.slider.dragged {
+  cursor: grabbing;
+}
+.year {
+  position: absolute;
+  top: 32px;
+  bottom: 0;
+  padding-top: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  transition: color var(--ease);
+}
+.year::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 1px;
+  right: 1px;
+  height: 16px;
+  background: var(--bar-quiet);
+  transition: background-color var(--ease);
+}
+.year.election::before {
+  background: var(--bar);
+}
+.year.election {
+  color: var(--ink);
+  font-weight: 500;
+}
+.year i {
+  font-style: normal;
+}
+.year:hover {
+  color: var(--ink);
+}
+.year.on {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.year.on::before {
+  background: var(--accent);
+}
+.year.empty {
+  opacity: 0.4;
+}
+.handle {
+  position: absolute;
+  top: 24px;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  border: 4px solid var(--page);
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: grab;
+  transition: left var(--ease);
+}
+.dragged .handle {
+  cursor: grabbing;
+  transition: none;
+}
+/* The pin stands on the election day; its flag lies before it, so it fits in the last year. */
+.pin {
+  position: absolute;
+  top: 4px;
+  height: 28px;
+  border-left: 1px solid var(--bar);
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--ink-2);
+  transition: color var(--ease);
+}
+.pin > span {
+  position: absolute;
+  right: 6px;
+  white-space: nowrap;
+}
+.pin i {
+  font-style: normal;
+}
+.pin.on {
+  border-left: 2px solid var(--accent);
+  font-weight: 600;
+  color: var(--accent);
+}
+.mayors {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.blocks {
+  position: relative;
+  height: 28px;
+  overflow: hidden;
+}
+.none .blocks {
+  background: var(--raised);
+}
+.blocks p {
+  margin: 0;
+  padding: 4px 8px;
+}
+.block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  border-right: 4px solid var(--page);
+  background: var(--raised);
+  background-clip: padding-box;
+}
+.block.open {
+  border-right: 0;
+}
+.block.on {
+  background-color: var(--control);
+  color: var(--ink);
+}
+.block span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.block i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--page);
+}
+.mayors .caption {
+  min-height: 28px;
+  margin: 4px 0 0;
+  padding-bottom: 8px;
+  color: var(--ink-2);
+}
+.mayors b {
+  font-weight: 500;
+  color: var(--ink);
+}
 
 /* ---------------------------------------------------------------- figures */
 .figures {
@@ -382,6 +557,106 @@ button.plain:disabled {
   background: var(--none);
 }
 
+/* Recipients: the map stays in view while the reader moves along the table. */
+.recipients-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 0 48px;
+}
+.recipients-layout .section {
+  margin-top: 0;
+}
+.recipients-layout .section:first-child {
+  position: sticky;
+  top: 16px;
+}
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.switch {
+  display: flex;
+  gap: 16px;
+  height: 24px;
+  font-size: 14px;
+}
+.switch button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.switch button:hover,
+.switch button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.switch button[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.note b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.caption {
+  margin: 16px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-3);
+}
+.land,
+.land-home {
+  fill: var(--raised);
+  stroke: var(--control);
+  stroke-width: 0.5;
+  stroke-linejoin: round;
+  fill-rule: evenodd;
+  vector-effect: non-scaling-stroke;
+}
+.land-home {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.dots circle {
+  fill: var(--bar);
+  fill-opacity: 0.4;
+  stroke: var(--bar);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: opacity var(--ease);
+}
+.dots.faded circle {
+  opacity: 0.2;
+}
+.dots.lit circle {
+  fill: var(--accent);
+  fill-opacity: 0.6;
+  stroke: var(--accent);
+}
+.targets circle {
+  fill: transparent;
+}
+.sizes {
+  pointer-events: none;
+}
+.sizes circle {
+  fill: none;
+  stroke: var(--ink-3);
+}
+.sizes text {
+  font-size: 16px;
+  fill: var(--ink-2);
+  stroke: var(--page);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
 .ranking ol {
   margin: 0 0 16px;
   padding: 0;
@@ -454,6 +729,20 @@ button.plain:disabled {
 .col:focus-visible rect {
   stroke: var(--ink);
   stroke-width: 2;
+}
+/* The median, readable on the page and on every colour of column. */
+.chart .typical {
+  stroke: var(--ink);
+  stroke-width: 2;
+  paint-order: stroke;
+  filter: drop-shadow(0 1px 0 var(--page)) drop-shadow(0 -1px 0 var(--page));
+}
+.two.even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.two.even .section,
+.section.first {
+  margin-top: 0;
 }
 details {
   margin-top: 12px;
@@ -591,15 +880,65 @@ td small {
   font-size: 13px;
   color: var(--ink-3);
 }
-.recipients .bar {
-  width: 20%;
-  vertical-align: middle;
+.recipients td small i {
+  font-style: normal;
+  white-space: nowrap;
 }
-.recipients .bar i {
+.recipients tbody tr {
+  transition: background-color var(--ease);
+}
+.recipients tbody tr.on {
+  background: var(--raised);
+}
+.recipients tbody tr.on .amount-bar {
+  background: var(--accent);
+}
+.amount-bar {
   display: block;
-  height: 4px;
+  height: 3px;
   min-width: 1px;
+  margin-top: 4px;
+  background: var(--bar-quiet);
+}
+.elections tbody tr:last-child td {
+  border-bottom: 0;
+}
+.caption.prose {
+  max-width: 76ch;
+}
+.comparison .own td {
+  background: var(--raised);
+  font-weight: 500;
+}
+.comparison .own .amount-bar {
   background: var(--bar);
+}
+.comparison td {
+  height: 76px;
+}
+.comparison .amount-bar {
+  margin-left: auto;
+}
+.comparison ol {
+  width: 100%;
+  min-width: 260px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.comparison li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.comparison li span:first-child {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pager {
   display: flex;
@@ -620,15 +959,46 @@ td small {
 }
 @media (max-width: 960px) {
   .map-layout,
-  .two {
+  .two,
+  .two.even {
     grid-template-columns: minmax(0, 1fr);
   }
-  .recipients .bar,
-  .recipients th:last-child {
-    display: none;
+  /* One column: only the map itself stays in view, the text around it scrolls away. */
+  .recipients-layout {
+    display: block;
+  }
+  .two.even .section + .section {
+    margin-top: 32px;
+  }
+  .recipients-layout .section:first-child {
+    display: contents;
+  }
+  .recipients-layout .section + .section {
+    margin-top: 32px;
+  }
+  .recipients-layout .map {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    background: var(--page);
+  }
+  .recipients-layout .map svg {
+    max-height: 45vh;
   }
 }
 @media (max-width: 720px) {
+  .year {
+    font-size: 12px;
+  }
+  .year.on {
+    font-size: 14px;
+  }
+  .year:not(.on) i {
+    display: none;
+  }
+  .pin i {
+    display: none;
+  }
   .wrap {
     padding: 0 16px;
   }
@@ -645,7 +1015,8 @@ td small {
   .figures {
     gap: 12px 32px;
   }
-  .place {
+  .place,
+  .sizes {
     display: none;
   }
   th,
@@ -664,9 +1035,18 @@ td small {
   td small {
     font-size: 12px;
   }
+  .comparison .density {
+    display: none;
+  }
   .search,
   .search input {
     width: 100%;
+  }
+}
+/* Nothing to point with: the mayors are on the page of the municipality. */
+@media (hover: none) {
+  .timeline.sticky .mayors {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

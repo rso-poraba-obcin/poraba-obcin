@@ -20,6 +20,10 @@ export const pct = (v: number) => percent.format(v);
 /** For round values such as axis labels: "5 %" */
 export const pctRound = nf({ style: "percent", maximumFractionDigits: 1 }).format;
 
+const signed = nf({ style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" });
+/** 0.124 -> "+12 %" */
+export const change = (v: number | null) => (v === null ? "–" : signed.format(v));
+
 export const MONTHS = [
   "januar",
   "februar",

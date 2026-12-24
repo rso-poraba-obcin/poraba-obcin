@@ -5,6 +5,7 @@
 #   tzijz-ingest   http://localhost:8001/docs
 #   processing     http://localhost:8002/docs
 #   analytics-api  http://localhost:8003/docs
+#   reference-ingest http://localhost:8004/docs   (gRPC on 50051)
 #   grafana        http://localhost:3000        (Prometheus + Loki datasources)
 #   prometheus     http://localhost:9090
 #   nats monitor   http://localhost:8222
@@ -109,6 +110,25 @@ services:
         - { action: sync+restart, path: ./services/analytics-api/src, target: /src/services/analytics-api/src }
         - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
         - { action: rebuild, path: ./services/analytics-api/pyproject.toml }
+
+  # GEOAPIFY_API_KEY comes from .env.
+  reference-ingest:
+    <<: *python-service
+    image: poraba/reference-ingest:local
+    build:
+      context: .
+      dockerfile: docker/python/Dockerfile
+      target: service
+      args: { SVC: reference-ingest, PKG: reference_ingest }
+    ports: ["8004:8000", "50051:50051"]
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+asyncpg://reference_ingest_svc:${SERVICE_DB_PASSWORD:-local-dev-only}@postgres:5432/reference_ingest
+    develop:
+      watch:
+        - { action: sync+restart, path: ./services/reference-ingest/src, target: /src/services/reference-ingest/src }
+        - { action: sync+restart, path: ./libs/common/src, target: /src/libs/common/src }
+        - { action: rebuild, path: ./services/reference-ingest/pyproject.toml }
 
   # React app served by nginx, which also proxies /api to the services. It starts without
   # the backend on purpose: the page then shows "data not available" instead of being down.

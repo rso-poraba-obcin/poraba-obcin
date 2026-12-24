@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FilterRow, IndicatorSelect, useSelection, YearSelect } from "../components/Filters";
+import { FilterRow, IndicatorSelect, useSelection } from "../components/Filters";
 import { MunicipalityMap } from "../components/MunicipalityMap";
 import { Outline } from "../components/Outline";
 import { Search } from "../components/Search";
+import { Timeline } from "../components/Timeline";
 import { Figure, Figures, LoadError, Notice } from "../components/ui";
 import { urls, useGet, type Municipality } from "../lib/api";
 import { count, eurCompact } from "../lib/format";
 import { useMapGeometry } from "../lib/geo";
+import { valueOf } from "../lib/indicators";
 import { mapColours } from "../lib/scale";
 
 const TOP = 10;
@@ -26,7 +28,10 @@ export function MapPage() {
   const top = useMemo(
     () =>
       (list.data ?? [])
-        .flatMap((m) => (m.totals ? [{ ...m, value: sel.indicator.value(m.totals) }] : []))
+        .flatMap((m) => {
+          const value = valueOf(m, sel.indicator);
+          return value === null ? [] : [{ ...m, value }];
+        })
         .sort((a, b) => b.value - a.value)
         .slice(0, TOP),
     [list.data, sel.indicator],
@@ -46,11 +51,16 @@ export function MapPage() {
       <div className="head">
         <h1>Plačila slovenskih občin</h1>
         <FilterRow>
-          <YearSelect sel={sel} />
           <IndicatorSelect sel={sel} />
           <Search items={list.data ?? []} />
         </FilterRow>
       </div>
+
+      <Timeline
+        sel={sel}
+        municipality={list.data?.find((m) => m.sifra === hovered) ?? null}
+        sticky
+      />
 
       <Figures label="Vse občine skupaj">
         <Figure label="Poraba vseh občin" value={info && eurCompact(info.totals.spending)} />

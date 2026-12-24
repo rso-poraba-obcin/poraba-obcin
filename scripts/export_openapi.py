@@ -19,6 +19,7 @@ SERVICES = {
     "tzijz-ingest": "tzijz_ingest",
     "processing": "processing",
     "analytics-api": "analytics_api",
+    "reference-ingest": "reference_ingest",
 }
 # Required settings; nothing connects to them, because the apps are only imported.
 PLACEHOLDERS = {

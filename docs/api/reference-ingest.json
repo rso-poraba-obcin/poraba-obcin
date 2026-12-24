@@ -1,0 +1,1567 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "reference-ingest",
+    "description": "Locates the organisations that municipalities pay. Addresses are looked up in the GURS address register, the rest at Geoapify. Individuals are neither stored nor located. Also keeps the population of the municipalities, from SURS. Other services read both over gRPC (`poraba.reference.v1.Geocoding` and `poraba.reference.v1.Population`).",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness probe",
+        "operationId": "live_health_live_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                },
+                "example": {
+                  "status": "up",
+                  "service": "processing",
+                  "version": "0.1.0",
+                  "checks": {
+                    "database": {
+                      "duration_ms": 10.32,
+                      "status": "up"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/health/live"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness probe",
+        "operationId": "ready_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                },
+                "example": {
+                  "status": "up",
+                  "service": "processing",
+                  "version": "0.1.0",
+                  "checks": {
+                    "database": {
+                      "duration_ms": 10.32,
+                      "status": "up"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/health/ready"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A critical dependency is down",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthReport"
+                },
+                "example": {
+                  "status": "down",
+                  "service": "processing",
+                  "version": "0.1.0",
+                  "checks": {
+                    "database": {
+                      "status": "down",
+                      "duration_ms": 2000.41,
+                      "error": "TimeoutError"
+                    },
+                    "nats": {
+                      "status": "up",
+                      "duration_ms": 0.05
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config": {
+      "get": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Settings in use and where each value comes from (secrets are masked)",
+        "operationId": "show_config_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SettingOut"
+                  },
+                  "type": "array",
+                  "title": "Response Show Config Config Get"
+                },
+                "example": [
+                  {
+                    "name": "log_level",
+                    "value": "INFO",
+                    "source": "environment",
+                    "dynamic": true,
+                    "description": "Minimum log level."
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/config"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipients": {
+      "get": {
+        "tags": [
+          "recipients"
+        ],
+        "summary": "Collected recipients and their locations",
+        "operationId": "list_recipients_api_v1_recipients_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Status"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this status",
+              "examples": [
+                "not_found"
+              ],
+              "title": "Status"
+            },
+            "description": "Only this status"
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only from this source",
+              "examples": [
+                "geoapify"
+              ],
+              "title": "Source"
+            },
+            "description": "Only from this source"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "description": "Most rows to return",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "Most rows to return"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecipientOut"
+                  },
+                  "title": "Response List Recipients Api V1 Recipients Get"
+                },
+                "example": [
+                  {
+                    "name": "NLB D.D.",
+                    "address": "TRG REPUBLIKE 2",
+                    "status": "located",
+                    "latitude": 46.050403,
+                    "longitude": 14.500917,
+                    "source": "register",
+                    "is_approximate": false
+                  }
+                ]
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/recipients"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "description": "The request is invalid",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/api/v1/recipients"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recipients/summary": {
+      "get": {
+        "tags": [
+          "recipients"
+        ],
+        "summary": "Progress of the lookup",
+        "operationId": "summary_api_v1_recipients_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                },
+                "example": {
+                  "counts": [
+                    {
+                      "status": "located",
+                      "source": "register",
+                      "is_approximate": false,
+                      "recipients": 26772
+                    }
+                  ],
+                  "geoapify_requests_today": 250,
+                  "geoapify_daily_limit": 2500,
+                  "geoapify_active": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/recipients/summary"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/register": {
+      "get": {
+        "tags": [
+          "register"
+        ],
+        "summary": "The address register in use",
+        "operationId": "get_register_api_v1_register_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterOut"
+                },
+                "example": {
+                  "source_date": "2026-12-20",
+                  "addresses": 579504,
+                  "sha256": "9f2b5f0c5d0c0f6f3a1f0a3f2f6f6d3c1e7b8a9d4c5e6f708192a3b4c5d6e7f8",
+                  "blob_path": "address-register/2026-12-20/9f2b5f0c5d0c0f6f.csv.gz",
+                  "loaded_at": "2026-12-24T12:00:00Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/register"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "no address register has been loaded yet",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/register"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "register"
+        ],
+        "summary": "Load a new address register",
+        "description": "The body is the file from `scripts/build_address_register.py`. It is archived in blob storage and replaces the register; then all recipients are matched again. If the file is not valid, the old register stays. Takes about ten seconds.",
+        "operationId": "put_register_api_v1_register_put",
+        "parameters": [
+          {
+            "name": "source_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Date of the GURS data",
+              "examples": [
+                "2026-12-20"
+              ],
+              "title": "Source Date"
+            },
+            "description": "Date of the GURS data"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/gzip": {
+              "schema": {
+                "type": "string",
+                "contentMediaType": "application/octet-stream",
+                "description": "Gzipped CSV",
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterOut"
+                },
+                "example": {
+                  "source_date": "2026-12-20",
+                  "addresses": 579504,
+                  "sha256": "9f2b5f0c5d0c0f6f3a1f0a3f2f6f6d3c1e7b8a9d4c5e6f708192a3b4c5d6e7f8",
+                  "blob_path": "address-register/2026-12-20/9f2b5f0c5d0c0f6f.csv.gz",
+                  "loaded_at": "2026-12-24T12:00:00Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/register"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Invalid Register": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Invalid Register",
+                      "status": 422,
+                      "detail": "only 1200 addresses, expected at least 500000",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/register"
+                    }
+                  },
+                  "Validation Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Validation Error",
+                      "status": 422,
+                      "detail": "Request is invalid",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "errors": [
+                        {
+                          "loc": [
+                            "query",
+                            "limit"
+                          ],
+                          "msg": "Input should be a valid integer, unable to parse string as an integer",
+                          "type": "int_parsing"
+                        }
+                      ],
+                      "instance": "/api/v1/register"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "The request is invalid"
+          }
+        }
+      }
+    },
+    "/api/v1/population": {
+      "get": {
+        "tags": [
+          "population"
+        ],
+        "summary": "The population numbers in use",
+        "operationId": "get_population_api_v1_population_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationOut"
+                },
+                "example": {
+                  "counted_on": "2026-07-01",
+                  "municipalities": 212,
+                  "residents": 2138751,
+                  "loaded_at": "2026-12-24T16:00:00Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "the population is not loaded yet",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/population/refresh": {
+      "post": {
+        "tags": [
+          "population"
+        ],
+        "summary": "Ask SURS for new numbers now",
+        "description": "Happens by itself every `SURS_REFRESH_HOURS`. If it fails, the old numbers stay.",
+        "operationId": "refresh_population_api_v1_population_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopulationOut"
+                },
+                "example": {
+                  "counted_on": "2026-07-01",
+                  "municipalities": 212,
+                  "residents": 2138751,
+                  "loaded_at": "2026-12-24T16:00:00Z"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population/refresh"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "SURS Unavailable": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "SURS Unavailable",
+                      "status": 502,
+                      "detail": "SURS does not answer: ConnectError",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/population/refresh"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports": {
+      "post": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Collect the recipients of older months",
+        "description": "Reads all recipients from analytics-api in the background. Needed once, because NATS keeps events for 30 days. New months arrive as events.",
+        "operationId": "start_import_api_v1_imports_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                },
+                "example": {
+                  "state": "running",
+                  "total": 212,
+                  "done": 61,
+                  "new_recipients": 8210,
+                  "error": null,
+                  "started_at": "2026-12-24T12:00:00Z",
+                  "finished_at": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/imports"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Import Running": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Import Running",
+                      "status": 409,
+                      "detail": "an import is still running",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/imports"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/latest": {
+      "get": {
+        "tags": [
+          "imports"
+        ],
+        "summary": "Progress of the last import since the service started",
+        "operationId": "latest_import_api_v1_imports_latest_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                },
+                "example": {
+                  "state": "running",
+                  "total": 212,
+                  "done": 61,
+                  "new_recipients": 8210,
+                  "error": null,
+                  "started_at": "2026-12-24T12:00:00Z",
+                  "finished_at": null
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Internal Server Error": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Internal Server Error",
+                      "status": 500,
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/imports/latest"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "Not Found": {
+                    "value": {
+                      "type": "about:blank",
+                      "title": "Not Found",
+                      "status": 404,
+                      "detail": "no import since the service started",
+                      "correlation_id": "e554b4bb029049a5a765453fdfec969b",
+                      "instance": "/api/v1/imports/latest"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CheckResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Status",
+            "description": "Result of the check",
+            "examples": [
+              "up"
+            ]
+          },
+          "duration_ms": {
+            "type": "number",
+            "title": "Duration Ms",
+            "description": "How long the check took",
+            "examples": [
+              10.32
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Reason, if the check failed",
+            "examples": [
+              null
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "duration_ms"
+        ],
+        "title": "CheckResult"
+      },
+      "CountOut": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "Status",
+            "examples": [
+              "located"
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who knew the location",
+            "examples": [
+              "register"
+            ]
+          },
+          "is_approximate": {
+            "type": "boolean",
+            "title": "Is Approximate",
+            "description": "Not exactly this house number",
+            "examples": [
+              false
+            ]
+          },
+          "recipients": {
+            "type": "integer",
+            "title": "Recipients",
+            "description": "Number of recipients",
+            "examples": [
+              26772
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "source",
+          "is_approximate",
+          "recipients"
+        ],
+        "title": "CountOut"
+      },
+      "HealthReport": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "up",
+              "degraded",
+              "down"
+            ],
+            "title": "Status",
+            "description": "`up`: every check is up. `degraded`: only a dependency that requests can do without is down. `down`: requests cannot be answered.",
+            "examples": [
+              "up"
+            ]
+          },
+          "service": {
+            "type": "string",
+            "title": "Service",
+            "description": "Name of the service",
+            "examples": [
+              "processing"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Version of the service",
+            "examples": [
+              "0.1.0"
+            ]
+          },
+          "checks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "type": "object",
+            "title": "Checks",
+            "description": "Dependencies by name; empty for the liveness probe",
+            "default": {},
+            "examples": [
+              {
+                "database": {
+                  "duration_ms": 10.32,
+                  "status": "up"
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version"
+        ],
+        "title": "HealthReport"
+      },
+      "ImportOut": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/ImportState",
+            "description": "`failed`: see `error`; start it again",
+            "examples": [
+              "running"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Municipalities to read",
+            "examples": [
+              212
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done",
+            "description": "Municipalities read so far",
+            "examples": [
+              61
+            ]
+          },
+          "new_recipients": {
+            "type": "integer",
+            "title": "New Recipients",
+            "description": "Organisations that were not known before",
+            "examples": [
+              8210
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Why the import failed",
+            "examples": [
+              null
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At",
+            "description": "Start, UTC",
+            "examples": [
+              "2026-12-24T12:00:00Z"
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At",
+            "description": "End, UTC; null while it runs",
+            "examples": [
+              null
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "total",
+          "done",
+          "new_recipients",
+          "error",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "ImportOut"
+      },
+      "ImportState": {
+        "type": "string",
+        "enum": [
+          "running",
+          "finished",
+          "failed"
+        ],
+        "title": "ImportState"
+      },
+      "PopulationOut": {
+        "properties": {
+          "counted_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Counted On",
+            "description": "Day of the newest numbers, 1 January or 1 July",
+            "examples": [
+              "2026-07-01"
+            ]
+          },
+          "municipalities": {
+            "type": "integer",
+            "title": "Municipalities",
+            "description": "Municipalities with a number",
+            "examples": [
+              212
+            ]
+          },
+          "residents": {
+            "type": "integer",
+            "title": "Residents",
+            "description": "People in all of them",
+            "examples": [
+              2138751
+            ]
+          },
+          "loaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Loaded At",
+            "description": "When SURS was last asked, UTC",
+            "examples": [
+              "2026-12-24T16:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "counted_on",
+          "municipalities",
+          "residents",
+          "loaded_at"
+        ],
+        "title": "PopulationOut"
+      },
+      "Problem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "Always `about:blank`",
+            "default": "about:blank",
+            "examples": [
+              "about:blank"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Kind of error",
+            "examples": [
+              "Not Found"
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP status code",
+            "examples": [
+              404
+            ]
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "What went wrong",
+            "examples": [
+              "fetch 42 does not exist"
+            ]
+          },
+          "instance": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance",
+            "description": "Path of the request",
+            "examples": [
+              "/api/v1/fetches/42"
+            ]
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id",
+            "description": "Finds the request in the logs of all services",
+            "examples": [
+              "e554b4bb029049a5a765453fdfec969b"
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors",
+            "description": "Validation errors only: where (`loc`) and what (`msg`)",
+            "examples": [
+              [
+                {
+                  "loc": [
+                    "query",
+                    "limit"
+                  ],
+                  "msg": "Input should be a valid integer"
+                }
+              ]
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status"
+        ],
+        "title": "Problem",
+        "description": "RFC 7807 error body returned by every endpoint on failure."
+      },
+      "RecipientOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Recipient as written by UJP",
+            "examples": [
+              "NLB D.D."
+            ]
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Address as written by UJP",
+            "examples": [
+              "TRG REPUBLIKE 2"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "`waiting`: not looked up yet. `not_found`: no reliable result, e.g. the street is in several towns. `unsupported`: no house number, or a foreign address.",
+            "examples": [
+              "located"
+            ]
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude",
+            "description": "WGS 84",
+            "examples": [
+              46.050403
+            ]
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude",
+            "description": "WGS 84",
+            "examples": [
+              14.500917
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who knew the location",
+            "examples": [
+              "register"
+            ]
+          },
+          "is_approximate": {
+            "type": "boolean",
+            "title": "Is Approximate",
+            "description": "Right street, but not exactly this house number",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "address",
+          "status",
+          "latitude",
+          "longitude",
+          "source",
+          "is_approximate"
+        ],
+        "title": "RecipientOut"
+      },
+      "RegisterOut": {
+        "properties": {
+          "source_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Source Date",
+            "description": "Date of the GURS data",
+            "examples": [
+              "2026-12-20"
+            ]
+          },
+          "addresses": {
+            "type": "integer",
+            "title": "Addresses",
+            "description": "Addresses in the register",
+            "examples": [
+              579504
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256",
+            "description": "Hash of the file",
+            "examples": [
+              "9f2b5f0c5d0c0f6f3a1f0a3f2f6f6d3c1e7b8a9d4c5e6f708192a3b4c5d6e7f8"
+            ]
+          },
+          "blob_path": {
+            "type": "string",
+            "title": "Blob Path",
+            "description": "Where the file is archived",
+            "examples": [
+              "address-register/2026-12-20/9f2b5f0c5d0c0f6f.csv.gz"
+            ]
+          },
+          "loaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Loaded At",
+            "description": "When it was loaded, UTC",
+            "examples": [
+              "2026-12-24T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_date",
+          "addresses",
+          "sha256",
+          "blob_path",
+          "loaded_at"
+        ],
+        "title": "RegisterOut"
+      },
+      "SettingOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Name of the setting",
+            "examples": [
+              "log_level"
+            ]
+          },
+          "value": {
+            "title": "Value",
+            "description": "Value in use; secrets are masked",
+            "examples": [
+              "INFO"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "`default`, `file`, `.env`, `environment`, or the key on the config server",
+            "examples": [
+              "environment"
+            ]
+          },
+          "dynamic": {
+            "type": "boolean",
+            "title": "Dynamic",
+            "description": "Can change without a restart",
+            "examples": [
+              true
+            ]
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "What the setting does",
+            "examples": [
+              "Minimum log level."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "value",
+          "source",
+          "dynamic",
+          "description"
+        ],
+        "title": "SettingOut"
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "register",
+          "geoapify"
+        ],
+        "title": "Source"
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "located",
+          "not_found",
+          "unsupported"
+        ],
+        "title": "Status"
+      },
+      "SummaryOut": {
+        "properties": {
+          "counts": {
+            "items": {
+              "$ref": "#/components/schemas/CountOut"
+            },
+            "type": "array",
+            "title": "Counts",
+            "description": "Recipients by status, source and precision"
+          },
+          "geoapify_requests_today": {
+            "type": "integer",
+            "title": "Geoapify Requests Today",
+            "description": "Places Geoapify was asked about today (UTC)",
+            "examples": [
+              250
+            ]
+          },
+          "geoapify_daily_limit": {
+            "type": "integer",
+            "title": "Geoapify Daily Limit",
+            "description": "Most requests per day",
+            "examples": [
+              2500
+            ]
+          },
+          "geoapify_active": {
+            "type": "boolean",
+            "title": "Geoapify Active",
+            "description": "An API key is set and the feature switch is on",
+            "examples": [
+              true
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "counts",
+          "geoapify_requests_today",
+          "geoapify_daily_limit",
+          "geoapify_active"
+        ],
+        "title": "SummaryOut"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "recipients",
+      "description": "Collected recipients and their locations"
+    },
+    {
+      "name": "register",
+      "description": "GURS address register"
+    },
+    {
+      "name": "population",
+      "description": "Population of the municipalities, from SURS"
+    },
+    {
+      "name": "imports",
+      "description": "Recipients of older months, from analytics-api"
+    },
+    {
+      "name": "health",
+      "description": "Liveness/readiness"
+    },
+    {
+      "name": "config",
+      "description": "Settings in use"
+    }
+  ]
+}

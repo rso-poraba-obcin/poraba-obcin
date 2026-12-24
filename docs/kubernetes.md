@@ -1,6 +1,6 @@
 # Kubernetes
 
-Helm chart `deploy/helm/poraba` namesti vse štiri storitve (tzijz-ingest, processing, analytics-api, ui), Postgres in NATS.
+Helm chart `deploy/helm/poraba` namesti vse storitve (tzijz-ingest, processing, analytics-api, reference-ingest, ui), Postgres in NATS.
 
 | Datoteka | Namen |
 |---|---|
@@ -25,7 +25,9 @@ Aplikacija je na https://localhost:8443 (certifikat je samopodpisan, zato brskal
 powershell -ExecutionPolicy Bypass -File scripts/copy-compose-to-k8s.ps1
 ```
 
-Teči morata oba, compose in gruča. Kopiranje teče znotraj gruče (`host.docker.internal`), ciljne tabele se pred tem izpraznijo, zato ga lahko poženeš večkrat.
+Teči morata oba, compose in gruča. Kopiranje teče znotraj gruče (`host.docker.internal`), baze in blobi hkrati. Skripta vedno uporabi kontekst `docker-desktop`, zato AKS ne more spremeniti. Ciljne tabele se pred tem izpraznijo, zato ga lahko poženeš večkrat. Baze `reference_ingest` skripta ne kopira: po kopiranju znova zaženi uvoz prejemnikov ([geolokacija.md](geolokacija.md)).
+
+Ko nova različica doda storitev, njeno bazo ustvari Job `postgres-create-databases` pred nadgradnjo (`helm upgrade`).
 
 Slike imajo lokalno vedno oznako `local`, zato Helm po novem `docker compose build` ne vidi spremembe. Pode znova zaženeš z:
 
@@ -105,6 +107,8 @@ V GitHubu:
 
 Diska sta vezana na eno cono. Po zagonu gruče je lahko vozlišče v tej coni polno ali pa ga v njej ni, zato pod ostane `Pending` in namestitev ne uspe.
 
+Postgres in NATS imata zato višjo prioriteto (`templates/priority.yaml`): če je vozlišče polno, Kubernetes z njega sam umakne druge pode. Če se vseeno ne zaženeta, preveri:
+
 ```powershell
 az aks start -g rso-rg -n rso-cluster      # če je workflow gručo že ustavil
 kubectl get pods -n poraba -o wide
@@ -115,6 +119,21 @@ kubectl get nodes -L topology.kubernetes.io/zone
 - V coni diska ni vozlišča: gručo ustavi in znova zaženi.
 
 Nato v GitHubu znova poženi neuspeli job.
+
+## Podatki na AKS po novi različici
+
+Podatkov ni treba znova prenašati z računalnika: izvirne datoteke UJP so že v shrambi gruče. Po združitvi v `main`, ko je nova različica nameščena:
+
+```powershell
+# 1. Plačila na zakladniški račun države po novem niso poraba. Znova obdela samo mesece s takimi plačili.
+powershell -ExecutionPolicy Bypass -File scripts/reprocess.ps1 -Context rso-cluster -Account SI56011007777000059
+```
+
+2. Lokacije prejemnikov: naloži register naslovov in enkrat zaženi uvoz ([geolokacija.md](geolokacija.md), poglavje *Uporaba*).
+
+Ostalo se zgodi samo ob zagonu storitev: baza `reference_ingest` in novi stolpci, prebivalstvo iz SURS in plačila gradbincem za vsa leta.
+
+Skripto lahko poženeš večkrat. Na koncu primerja vsote plačil z analitiko in se ustavi z napako, če se razlikujejo. Brez `-Account` znova obdela vse mesece; to je potrebno le po širši spremembi pravil in lokalno traja približno eno uro.
 
 ## Nadzor (Prometheus, Loki, Alloy, Grafana)
 

@@ -10,12 +10,13 @@ Traefik je edini javni vhod v aplikacijo na Kubernetesu. Vse ostale storitve so 
 | `/admin/ingest/…` | `tzijz-ingest` | geslo |
 | `/admin/processing/…` | `processing` | geslo |
 | `/admin/analytics/…` | `analytics-api` | geslo |
+| `/admin/reference/…` | `reference-ingest` | geslo |
 | `/monitoring/` | Grafana | prijava v Grafani |
 
 - **HTTPS**: šifriranje se konča na gatewayu, `http://` preusmeri na `https://`. Na AKS certifikat izda Let's Encrypt, Traefik ga sam podaljšuje. Lokalno je certifikat samopodpisan, zato brskalnik opozori.
 - **Prijava in pravice**: `admin` sme vse, `reader` samo brati (GET). Geslo preveri gateway in ga storitvam ne posreduje. V Secretu so samo zgoščene vrednosti gesel.
 - **Omejitev hitrosti** na naslov odjemalca: 50 zahtev na sekundo, za `/admin/` 5, da gesel ni mogoče ugibati. Presežek dobi 429.
-- **Dokumentacija API** v živo: `/admin/ingest/docs`, `/admin/processing/docs`, `/admin/analytics/docs`. Deluje tudi *Try it out*.
+- **Dokumentacija API** v živo: `/admin/ingest/docs`, `/admin/processing/docs`, `/admin/analytics/docs`, `/admin/reference/docs`. Deluje tudi *Try it out*.
 - **Nadzor**: vsaka zahteva je v dnevniku (`{service="gateway"}` v Lokiju, tudi ime računa), grafa sta na plošči *Services overview*.
 
 ## Demo

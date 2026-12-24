@@ -21,6 +21,7 @@ import time
 from enum import IntEnum
 from types import TracebackType
 
+import grpc
 import httpx
 from tenacity import (
     AsyncRetrying,
@@ -34,6 +35,13 @@ from poraba_common.logs import get_logger
 from poraba_common.metrics import BREAKER_STATE
 
 log = get_logger(__name__)
+
+# gRPC answers that say something about the state of the other service, not about the request.
+_GRPC_TRANSIENT = {
+    grpc.StatusCode.UNAVAILABLE,
+    grpc.StatusCode.DEADLINE_EXCEEDED,
+    grpc.StatusCode.RESOURCE_EXHAUSTED,
+}
 
 
 class CircuitOpenError(RuntimeError):
@@ -104,6 +112,8 @@ class CircuitBreaker:
         # 4xx responses are the caller's fault, not the dependency's.
         if isinstance(exc, httpx.HTTPStatusError):
             return exc.response.status_code >= 500 or exc.response.status_code == 429
+        if isinstance(exc, grpc.RpcError):
+            return exc.code() is not grpc.StatusCode.INVALID_ARGUMENT
         return True
 
 
@@ -112,6 +122,8 @@ def is_transient(exc: BaseException) -> bool:
         return False
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code >= 500 or exc.response.status_code == 429
+    if isinstance(exc, grpc.RpcError):
+        return exc.code() in _GRPC_TRANSIENT
     return isinstance(exc, httpx.TransportError | TimeoutError | ConnectionError)
 
 
